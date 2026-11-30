@@ -10,6 +10,9 @@ import type { AiRole } from './dto/chat.dto';
 
 const TITLE_CHARS = 120;
 const LIST_LIMIT = 50;
+// Messages per page when a thread is opened: a thread has no length limit,
+// so it is shown from the end and older pages load on request.
+export const MESSAGES_PAGE = 50;
 
 const ROLE_WIRE: Record<AiRoleDb, AiRole> = {
   [AiRoleDb.USER]: 'user',
@@ -120,17 +123,31 @@ export class AiConversationsService {
     );
   }
 
-  async get(tokenId: string, id: string): Promise<AiConversationDto> {
+  // The last MESSAGES_PAGE messages, or the page before message `before`.
+  // One extra row is read to know whether older ones are left.
+  async get(
+    tokenId: string,
+    id: string,
+    before?: string,
+  ): Promise<AiConversationDto> {
     const row = await this.prisma.aiConversation.findFirst({
       where: { id, accessTokenId: tokenId },
-      include: { messages: { orderBy: { createdAt: 'asc' } } },
+      include: {
+        messages: {
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: MESSAGES_PAGE + 1,
+          ...(before ? { cursor: { id: before }, skip: 1 } : {}),
+        },
+      },
     });
     if (!row) throw notFound();
+    const page = row.messages.slice(0, MESSAGES_PAGE).reverse();
     return new AiConversationDto({
       id: row.id,
       title: row.title,
       updatedAt: row.updatedAt,
-      messages: row.messages.map(
+      hasMore: row.messages.length > MESSAGES_PAGE,
+      messages: page.map(
         (m) =>
           new AiChatMessageDto({
             id: m.id,

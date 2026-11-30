@@ -1,3 +1,4 @@
+import { IsOptional, IsString, MaxLength } from 'class-validator';
 import type { AiRole } from './chat.dto';
 
 // GET /ai/conversations: one row per thread, newest first.
@@ -27,12 +28,22 @@ export class AiChatMessageDto {
   }
 }
 
-// GET /ai/conversations/:id
+// GET /ai/conversations/:id?before=<message id>: the newest page of
+// messages (oldest first), or the page before that message.
+export class AiConversationQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  before?: string;
+}
+
 export class AiConversationDto {
   id!: string;
   title!: string;
   updatedAt!: Date;
   messages!: AiChatMessageDto[];
+  // Older messages are left to load.
+  hasMore!: boolean;
 
   constructor(partial: Partial<AiConversationDto>) {
     Object.assign(this, partial);

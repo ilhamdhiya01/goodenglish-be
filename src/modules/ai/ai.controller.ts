@@ -8,6 +8,7 @@ import {
   Logger,
   Param,
   Post,
+  Query,
   Req,
   Res,
 } from '@nestjs/common';
@@ -27,6 +28,7 @@ import {
 } from './dto/check-sentences.dto';
 import {
   AiConversationDto,
+  AiConversationQueryDto,
   AiConversationSummaryDto,
 } from './dto/ai-conversation.dto';
 import { ChatDto } from './dto/chat.dto';
@@ -137,9 +139,10 @@ export class AiController {
   getConversation(
     @CurrentAccess() access: AccessContext,
     @Param('id') id: string,
+    @Query() q: AiConversationQueryDto,
   ): Promise<AiConversationDto> {
     assertAiMenu(access);
-    return this.conversations.get(access.tokenId, id);
+    return this.conversations.get(access.tokenId, id, q.before);
   }
 
   @Delete('conversations/:id')

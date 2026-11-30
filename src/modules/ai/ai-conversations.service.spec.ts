@@ -1,6 +1,10 @@
 import { NotFoundException } from '@nestjs/common';
 import type { PrismaService } from '../../common/prisma/prisma.service';
-import { AiConversationsService, titleOf } from './ai-conversations.service';
+import {
+  AiConversationsService,
+  MESSAGES_PAGE,
+  titleOf,
+} from './ai-conversations.service';
 
 jest.mock('../../common/prisma/prisma.service', () => ({
   PrismaService: class {},
@@ -109,14 +113,14 @@ describe('AiConversationsService', () => {
       id: 'c1',
       title: 'Hi',
       updatedAt: at,
+      // Newest first, as the query asks for.
       messages: [
         {
-          id: 'm1',
-          role: 'USER',
-          text: 'Hi',
-          word: 'lesson',
+          id: 'm2',
+          role: 'MODEL',
+          text: 'Hello',
+          word: null,
           wordMeaning: null,
-          card: null,
           createdAt: at,
         },
         {
@@ -129,11 +133,12 @@ describe('AiConversationsService', () => {
           createdAt: at,
         },
         {
-          id: 'm2',
-          role: 'MODEL',
-          text: 'Hello',
-          word: null,
+          id: 'm1',
+          role: 'USER',
+          text: 'Hi',
+          word: 'lesson',
           wordMeaning: null,
+          card: null,
           createdAt: at,
         },
       ],
@@ -145,6 +150,44 @@ describe('AiConversationsService', () => {
       ['user', undefined, 'Are they at the hotel now?'],
       ['model', undefined, undefined],
     ]);
+    expect(conv.hasMore).toBe(false);
+  });
+
+  it('opens a long thread at its last page and pages back from a message', async () => {
+    const { service, prisma } = setup();
+    const at = new Date();
+    // One row more than a page: older messages are left.
+    const rows = Array.from({ length: MESSAGES_PAGE + 1 }, (_, i) => ({
+      id: `m${MESSAGES_PAGE + 1 - i}`,
+      role: 'USER',
+      text: 'x',
+      word: null,
+      wordMeaning: null,
+      card: null,
+      createdAt: at,
+    }));
+    prisma.aiConversation.findFirst.mockResolvedValue({
+      id: 'c1',
+      title: 'Hi',
+      updatedAt: at,
+      messages: rows,
+    });
+
+    const conv = await service.get('t1', 'c1');
+    expect(conv.hasMore).toBe(true);
+    expect(conv.messages).toHaveLength(MESSAGES_PAGE);
+    // Oldest first, ending at the newest; the extra (oldest) row is dropped.
+    expect(conv.messages[0].id).toBe('m2');
+    expect(conv.messages.at(-1)!.id).toBe(`m${MESSAGES_PAGE + 1}`);
+    await service.get('t1', 'c1', 'm2');
+    const [first, paged] = prisma.aiConversation.findFirst.mock.calls.map(
+      (c) =>
+        (c[0] as { include: { messages: Record<string, unknown> } }).include
+          .messages,
+    );
+    expect(first.take).toBe(MESSAGES_PAGE + 1);
+    expect(first.cursor).toBeUndefined();
+    expect(paged).toMatchObject({ cursor: { id: 'm2' }, skip: 1 });
   });
 
   it('deletes only within the token and 404s when nothing matched', async () => {
