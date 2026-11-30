@@ -5,6 +5,7 @@ import {
 import {
   AdminTokensService,
   examStats,
+  lastProgressAt,
   mistakeStats,
 } from './admin-tokens.service';
 
@@ -477,5 +478,20 @@ describe('AdminTokensService', () => {
     await expect(service.summary('nope')).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+});
+
+describe('lastProgressAt', () => {
+  it('ignores the guide doc: closing a tour is not learning', () => {
+    const at = (iso: string) => new Date(iso);
+    expect(
+      lastProgressAt([
+        { key: 'KNOWN', updatedAt: at('2026-11-20T08:00:00Z') },
+        { key: 'GUIDE', updatedAt: at('2026-11-30T08:00:00Z') },
+      ]),
+    ).toEqual(at('2026-11-20T08:00:00Z'));
+    expect(
+      lastProgressAt([{ key: 'GUIDE', updatedAt: at('2026-11-30T08:00:00Z') }]),
+    ).toBeNull();
   });
 });

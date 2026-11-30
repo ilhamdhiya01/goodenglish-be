@@ -21,6 +21,7 @@ export const PROGRESS_KEY_WIRE = {
   reading: ProgressKey.READING,
   exam: ProgressKey.EXAM,
   activity: ProgressKey.ACTIVITY,
+  guide: ProgressKey.GUIDE,
 } as const satisfies Record<string, ProgressKey>;
 
 export type ProgressKeyWire = keyof typeof PROGRESS_KEY_WIRE;

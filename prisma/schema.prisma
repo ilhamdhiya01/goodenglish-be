@@ -76,6 +76,8 @@ enum ProgressKey {
   // Added with "Progres": daily minutes per menu, reviews, words learned,
   // and a short list of finished sessions.
   ACTIVITY
+  // Added with the guide tours: which tour (and version) was seen.
+  GUIDE
 }
 
 // An access token IS the learner's identity: there are no user accounts.

@@ -95,6 +95,17 @@ export const mistakeStats = (doc: unknown) => {
   };
 };
 
+// Last time the learner saved progress. Closing a guide tour is not
+// learning, so the GUIDE doc doesn't count.
+export const lastProgressAt = (
+  docs: { key: string; updatedAt: Date }[],
+): Date | null => {
+  const times = docs
+    .filter((d) => d.key !== 'GUIDE')
+    .map((d) => d.updatedAt.getTime());
+  return times.length ? new Date(Math.max(...times)) : null;
+};
+
 // Tes penempatan + ujian akhir level (progress doc EXAM, written by the
 // app): { placement, attempts: [{ level, date, sections, pct, passed }] }.
 export const EXAM_ATTEMPTS_SHOWN = 10;
@@ -355,9 +366,7 @@ export class AdminTokensService {
       mistakeMasteredCount: mistakes.mastered,
       topMistakeCategories: mistakes.top,
       ...examStats(byKey.get('EXAM')),
-      lastProgressAt: docs.length
-        ? new Date(Math.max(...docs.map((d) => d.updatedAt.getTime())))
-        : null,
+      lastProgressAt: lastProgressAt(docs),
       sessions: sessions.map(
         (s) =>
           new TokenSessionItemDto({
