@@ -26,6 +26,11 @@ export const validationSchema = Joi.object({
   // Speech-to-text service for the Main peran mic (stt/ container), e.g.
   // http://stt:8000. Optional: without it only typing works.
   STT_URL: Joi.string().uri().allow('').default(''),
+  // Local development only: answer every AI feature with an Ollama model
+  // instead of Gemini (no API key needed), e.g. http://127.0.0.1:11434.
+  OLLAMA_URL: Joi.string().uri().allow('').default(''),
+  OLLAMA_MODEL: Joi.string().allow('').default(''),
+  OLLAMA_THINK: Joi.string().valid('true', 'false').default('false'),
   STT_RATE_PER_MIN: Joi.number().integer().min(1).default(12),
   STT_TIMEOUT_MS: Joi.number().integer().min(1000).default(45000),
 });

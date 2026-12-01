@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { GoogleGenAI, ThinkingLevel, type Content } from '@google/genai';
 import { AiSettingsService } from './ai-settings.service';
-import { createGemini } from './gemini.client';
+import { createAiClient } from './gemini.client';
 
 export interface GeminiJsonOptions {
   thinking?: ThinkingLevel;
@@ -38,7 +38,7 @@ export class GeminiJsonService {
     if (this.cached?.apiKey !== active.apiKey) {
       this.cached = {
         apiKey: active.apiKey,
-        client: createGemini(active.apiKey),
+        client: createAiClient(active),
       };
     }
     return { client: this.cached.client, model: active.model };

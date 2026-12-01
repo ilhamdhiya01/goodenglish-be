@@ -23,6 +23,12 @@ export default () => ({
     // Only the default for new tokens; each token keeps its own
     // AccessToken.aiDailyLimit (null = unlimited).
     dailyLimit: Number(process.env.AI_DAILY_LIMIT ?? 30),
+    // Local development only: set = every AI feature asks this Ollama
+    // server instead of Gemini, and Admin › Tanya AI's key isn't needed.
+    ollamaUrl: (process.env.OLLAMA_URL ?? '').replace(/\/+$/, ''),
+    ollamaModel: process.env.OLLAMA_MODEL ?? '',
+    // Let the local model think first: better answers, several times slower.
+    ollamaThink: process.env.OLLAMA_THINK === 'true',
   },
   stt: {
     // The faster-whisper container (stt/), reached over the Compose network.

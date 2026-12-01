@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import { createOllama } from './ollama.client';
 
 // Used until an admin picks one, and the first choice of the fallback list.
 export const DEFAULT_MODEL = 'gemini-3.6-flash';
@@ -55,3 +56,14 @@ export const newestFirst = (a: string, b: string): number => {
   }
   return a.localeCompare(b);
 };
+
+/** The client for the active settings: Ollama in local development (OLLAMA_URL
+ * set), otherwise Gemini. */
+export const createAiClient = (active: {
+  apiKey: string;
+  ollamaUrl?: string;
+  ollamaThink?: boolean;
+}): GoogleGenAI =>
+  active.ollamaUrl
+    ? createOllama(active.ollamaUrl, active.ollamaThink)
+    : createGemini(active.apiKey);

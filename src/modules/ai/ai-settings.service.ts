@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import {
   BadGatewayException,
   Injectable,
@@ -41,6 +42,14 @@ const catalog = (warning: string | null) =>
 // edited from Admin › Tanya AI. Read on every question, so the row and the
 // decrypted key are cached in memory and dropped on every write — this
 // backend runs as a single process.
+/** What a call to the model needs; `ollamaUrl` only in local development. */
+export interface ActiveAi {
+  apiKey: string;
+  model: string;
+  ollamaUrl?: string;
+  ollamaThink?: boolean;
+}
+
 @Injectable()
 export class AiSettingsService {
   private readonly logger = new Logger(AiSettingsService.name);
@@ -48,10 +57,19 @@ export class AiSettingsService {
   private models: { stamp: number; at: number; result: AiModelsDto } | null =
     null;
 
+  private readonly ollamaUrl: string;
+  private readonly ollamaModel: string;
+  private readonly ollamaThink: boolean;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly encryption: EncryptionService,
-  ) {}
+    config: ConfigService,
+  ) {
+    this.ollamaUrl = config.get<string>('ai.ollamaUrl') ?? '';
+    this.ollamaModel = config.get<string>('ai.ollamaModel') ?? '';
+    this.ollamaThink = config.get<boolean>('ai.ollamaThink') ?? false;
+  }
 
   private async load(): Promise<Loaded> {
     if (this.loaded) return this.loaded;
@@ -77,7 +95,16 @@ export class AiSettingsService {
   }
 
   /** What AiService needs to call Gemini, or null if Tanya AI is off. */
-  async active(): Promise<{ apiKey: string; model: string } | null> {
+  async active(): Promise<ActiveAi | null> {
+    // Local development: a local Ollama model, no key needed.
+    if (this.ollamaUrl)
+      return {
+        // Changes with the settings, so the cached client is rebuilt.
+        apiKey: `ollama:${this.ollamaUrl}:${this.ollamaThink}`,
+        model: this.ollamaModel,
+        ollamaUrl: this.ollamaUrl,
+        ollamaThink: this.ollamaThink,
+      };
     const { row, apiKey } = await this.load();
     return apiKey ? { apiKey, model: row?.model ?? DEFAULT_MODEL } : null;
   }

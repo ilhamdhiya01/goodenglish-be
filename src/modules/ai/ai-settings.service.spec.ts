@@ -2,11 +2,13 @@ import {
   BadGatewayException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import type { EncryptionService } from '../../common/encryption/encryption.service';
 import type { PrismaService } from '../../common/prisma/prisma.service';
 import { AiSettingsService } from './ai-settings.service';
 import { MODEL_CATALOG } from './gemini.client';
 
+jest.mock('@nestjs/config', () => ({ ConfigService: class {} }));
 jest.mock('../../common/prisma/prisma.service', () => ({
   PrismaService: class {},
 }));
@@ -30,7 +32,11 @@ const googleError = (status: number, message: string) =>
   Object.assign(new Error(message), { status });
 
 // "enc(x)" stands in for the ciphertext so assertions can read it.
-const setup = (row: object | null = null, ready = true) => {
+const setup = (
+  row: object | null = null,
+  ready = true,
+  env: Record<string, string> = {},
+) => {
   const prisma = {
     aiSettings: {
       findUnique: jest.fn().mockResolvedValue(row),
@@ -45,6 +51,7 @@ const setup = (row: object | null = null, ready = true) => {
   const service = new AiSettingsService(
     prisma as unknown as PrismaService,
     encryption as unknown as EncryptionService,
+    { get: (k: string) => env[k] } as unknown as ConfigService,
   );
   return { service, prisma };
 };
@@ -76,6 +83,19 @@ describe('AiSettingsService', () => {
     await expect(service.active()).resolves.toEqual({
       apiKey: 'AIzaOLD1234',
       model: 'gemini-3.5-flash-lite',
+    });
+  });
+
+  it('uses the local Ollama model when OLLAMA_URL is set, no key needed', async () => {
+    const { service } = setup(null, true, {
+      'ai.ollamaUrl': 'http://127.0.0.1:11434',
+      'ai.ollamaModel': 'qwen3.5:4b',
+    });
+    await expect(service.active()).resolves.toEqual({
+      apiKey: 'ollama:http://127.0.0.1:11434:false',
+      model: 'qwen3.5:4b',
+      ollamaUrl: 'http://127.0.0.1:11434',
+      ollamaThink: false,
     });
   });
 

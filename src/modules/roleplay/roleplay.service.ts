@@ -17,7 +17,7 @@ import { Menu } from '../../generated/prisma/enums';
 import type { RoleplaySession } from '../../generated/prisma/client';
 import { jakartaDay } from '../ai/ai-quota.service';
 import { AiSettingsService } from '../ai/ai-settings.service';
-import { createGemini } from '../ai/gemini.client';
+import { createAiClient } from '../ai/gemini.client';
 import { SttService, type UploadedAudio } from '../stt/stt.service';
 import {
   FinishRoleplayDto,
@@ -124,7 +124,7 @@ export class RoleplayService {
     if (this.cached?.apiKey !== active.apiKey) {
       this.cached = {
         apiKey: active.apiKey,
-        client: createGemini(active.apiKey),
+        client: createAiClient(active),
       };
     }
     return { client: this.cached.client, model: active.model };

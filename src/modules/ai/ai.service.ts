@@ -12,7 +12,7 @@ import { Menu } from '../../generated/prisma/enums';
 import { AiConversationsService } from './ai-conversations.service';
 import { AiQuotaService } from './ai-quota.service';
 import { AiSettingsService } from './ai-settings.service';
-import { createGemini } from './gemini.client';
+import { createAiClient } from './gemini.client';
 import { chatInstruction } from './ai.prompts';
 import { ChatDto, MAX_QUESTION_CHARS } from './dto/chat.dto';
 
@@ -61,7 +61,7 @@ export class AiService {
     if (this.cached?.apiKey !== active.apiKey) {
       this.cached = {
         apiKey: active.apiKey,
-        client: createGemini(active.apiKey),
+        client: createAiClient(active),
       };
     }
     return { client: this.cached.client, model: active.model };
