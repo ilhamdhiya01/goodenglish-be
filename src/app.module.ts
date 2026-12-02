@@ -11,7 +11,6 @@ import { RencanaModule } from './modules/rencana/rencana.module';
 import { ProgressModule } from './modules/progress/progress.module';
 import { RoleplayModule } from './modules/roleplay/roleplay.module';
 import { SttModule } from './modules/stt/stt.module';
-import { WordsModule } from './modules/words/words.module';
 
 @Module({
   imports: [
@@ -20,7 +19,6 @@ import { WordsModule } from './modules/words/words.module';
     AuthModule,
     ProgressModule,
     AdminModule,
-    WordsModule,
     AiModule,
     RoleplayModule,
     ListeningModule,

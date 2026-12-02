@@ -26,6 +26,13 @@ export const RENCANA = {
     'tense',
     'thit',
     'conj',
+    'pron',
+    'art',
+    'modal',
+    'comp',
+    'pasif',
+    'ving',
+    'cond',
     'r',
   ] as const,
 } as const;

@@ -208,26 +208,6 @@ model ProgressDoc {
   @@map("progress_docs")
 }
 
-// Vocabulary added by an admin on top of the words bundled in the frontend.
-// Unlike a learner's own "Kataku" (the CUSTOM progress doc), these are shared:
-// every token that may open `level` sees them in that week.
-model SharedWord {
-  id        String   @id @default(cuid())
-  level     Level
-  week      Int
-  // Word type id from the frontend (w, pv, col, st, ex, cj).
-  type      String   @db.VarChar(8)
-  en        String   @db.VarChar(120)
-  meaning   String   @db.VarChar(300)
-  pron      String   @default("") @db.VarChar(120)
-  example   String   @default("") @db.VarChar(500)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([level, week])
-  @@map("shared_words")
-}
-
 // One row (id = 1): the Gemini API key and model behind "Tanya AI", set from
 // the admin dashboard instead of .env. The key is stored AES-256-GCM
 // encrypted with ENCRYPTION_KEY; only its last 4 characters are ever shown.
@@ -392,7 +372,7 @@ model RencanaMinggu {
   // Skenario of the week (frontend scenario id).
   scenarioId   String?  @db.VarChar(40)
   // Panduan grammar topic of the week (whb, irr, prep, bedo, tense, thit,
-  // conj, r = Bertanya).
+  // conj, pron, art, modal, comp, pasif, ving, cond, r = Bertanya).
   grammarTopic String?  @db.VarChar(16)
   updatedBy    String   @default("") @db.VarChar(80)
   updatedAt    DateTime @default(now()) @updatedAt
