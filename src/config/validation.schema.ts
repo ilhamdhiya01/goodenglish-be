@@ -31,6 +31,8 @@ export const validationSchema = Joi.object({
   OLLAMA_URL: Joi.string().uri().allow('').default(''),
   OLLAMA_MODEL: Joi.string().allow('').default(''),
   OLLAMA_THINK: Joi.string().valid('true', 'false').default('false'),
+  OLLAMA_FIRST_TEXT_MS: Joi.number().integer().min(1000).default(25000),
+  OLLAMA_TIME_SHARE: Joi.number().min(0.1).max(0.9).default(0.5),
   STT_RATE_PER_MIN: Joi.number().integer().min(1).default(12),
   STT_TIMEOUT_MS: Joi.number().integer().min(1000).default(45000),
 });

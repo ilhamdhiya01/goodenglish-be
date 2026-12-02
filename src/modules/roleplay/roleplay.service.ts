@@ -7,17 +7,15 @@ import {
   Injectable,
   Logger,
   NotFoundException,
-  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { GoogleGenAI, ThinkingLevel, type Content } from '@google/genai';
+import { ThinkingLevel, type Content } from '@google/genai';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { AccessContext } from '../../common/types/access-context';
 import { Menu } from '../../generated/prisma/enums';
 import type { RoleplaySession } from '../../generated/prisma/client';
 import { jakartaDay } from '../ai/ai-quota.service';
-import { AiSettingsService } from '../ai/ai-settings.service';
-import { createAiClient } from '../ai/gemini.client';
+import { AiRouterService } from '../ai/ai-router.service';
 import { SttService, type UploadedAudio } from '../stt/stt.service';
 import {
   FinishRoleplayDto,
@@ -103,32 +101,12 @@ const userTurnsOf = (lines: RoleplayLineDto[]) =>
 @Injectable()
 export class RoleplayService {
   private readonly logger = new Logger(RoleplayService.name);
-  // One client per key, like AiService.
-  private cached: { apiKey: string; client: GoogleGenAI } | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AiSettingsService,
+    private readonly ai: AiRouterService,
     private readonly stt: SttService,
   ) {}
-
-  // Same Gemini key and model as Tanya AI (Admin › Tanya AI).
-  private async gemini(): Promise<{ client: GoogleGenAI; model: string }> {
-    const active = await this.settings.active();
-    if (!active) {
-      throw new ServiceUnavailableException({
-        field: '',
-        message: 'ai_unavailable',
-      });
-    }
-    if (this.cached?.apiKey !== active.apiKey) {
-      this.cached = {
-        apiKey: active.apiKey,
-        client: createAiClient(active),
-      };
-    }
-    return { client: this.cached.client, model: active.model };
-  }
 
   private async generate(
     systemInstruction: string,
@@ -139,23 +117,24 @@ export class RoleplayService {
       timeoutMs: number;
       max: number;
       temperature?: number;
+      /** Long answers (the summary) never go to Ollama. */
+      geminiOnly?: boolean;
     },
   ): Promise<string | undefined> {
-    const { client, model } = await this.gemini();
-    const res = await client.models.generateContent({
-      model,
-      contents,
-      config: {
-        systemInstruction,
-        maxOutputTokens: opts.max,
-        temperature: opts.temperature ?? 0.6,
-        thinkingConfig: opts.thinking,
-        responseMimeType: 'application/json',
-        responseJsonSchema: schema,
-        abortSignal: AbortSignal.timeout(opts.timeoutMs),
+    return this.ai.generate(
+      {
+        contents,
+        config: {
+          systemInstruction,
+          maxOutputTokens: opts.max,
+          temperature: opts.temperature ?? 0.6,
+          thinkingConfig: opts.thinking,
+          responseMimeType: 'application/json',
+          responseJsonSchema: schema,
+        },
       },
-    });
-    return res.text;
+      { timeoutMs: opts.timeoutMs, geminiOnly: opts.geminiOnly },
+    );
   }
 
   // Errors we raised ourselves (e.g. 503 no key) pass through; anything from
@@ -233,7 +212,7 @@ export class RoleplayService {
     dto: StartRoleplayDto,
   ): Promise<RoleplayStartedDto> {
     assertRoleplay(access);
-    await this.gemini(); // 503 before touching the quota
+    await this.ai.assertAvailable(); // 503 before touching the quota
     const limit = access.roleplayDailyLimit;
     const used = await this.todayCount(access.tokenId);
     if (
@@ -442,6 +421,7 @@ export class RoleplayService {
           thinking: SUMMARY_THINKING,
           timeoutMs: SUMMARY_TIMEOUT_MS,
           max: 4096,
+          geminiOnly: true,
         },
       );
       parsed = parseSummary(raw, s.ctx.phrases);

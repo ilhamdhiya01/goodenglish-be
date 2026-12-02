@@ -86,17 +86,25 @@ describe('AiSettingsService', () => {
     });
   });
 
-  it('uses the local Ollama model when OLLAMA_URL is set, no key needed', async () => {
-    const { service } = setup(null, true, {
+  it('OLLAMA_URL set: Ollama settings from env, and the saved Gemini key stays the fallback', async () => {
+    const { service } = setup(saved, true, {
       'ai.ollamaUrl': 'http://127.0.0.1:11434',
       'ai.ollamaModel': 'qwen3.5:4b',
+      'ai.ollamaFirstTextMs': 25_000 as never,
+      'ai.ollamaTimeShare': 0.5 as never,
+    });
+    expect(service.ollama()).toEqual({
+      url: 'http://127.0.0.1:11434',
+      model: 'qwen3.5:4b',
+      think: false,
+      firstTextMs: 25_000,
+      timeShare: 0.5,
     });
     await expect(service.active()).resolves.toEqual({
-      apiKey: 'ollama:http://127.0.0.1:11434:false',
-      model: 'qwen3.5:4b',
-      ollamaUrl: 'http://127.0.0.1:11434',
-      ollamaThink: false,
+      apiKey: 'AIzaOLD1234',
+      model: 'gemini-3.5-flash-lite',
     });
+    expect(setup(saved).service.ollama()).toBeNull();
   });
 
   it('checks a new key with Google, then stores it encrypted', async () => {

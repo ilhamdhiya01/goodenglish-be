@@ -106,6 +106,15 @@ const unprocessable = (err: unknown) =>
 @Injectable()
 export class ReadingService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(ReadingService.name);
+
+  // Materials are always made by Gemini (too long for the Mac's Ollama).
+  // Without a key: skip, logged once instead of every hour.
+  private warnedNoKey = false;
+  private noKey(): void {
+    if (this.warnedNoKey) return;
+    this.warnedNoKey = true;
+    this.logger.warn('Bacaan harian dilewati: belum ada key Gemini');
+  }
   private timer?: NodeJS.Timeout;
 
   constructor(
@@ -173,7 +182,7 @@ export class ReadingService implements OnApplicationBootstrap, OnModuleDestroy {
           }),
           [{ role: 'user', parts: [{ text: 'Write the text now.' }] }],
           GENERATE_SCHEMA,
-          { maxOutputTokens: 8192, timeoutMs: 90_000 },
+          { maxOutputTokens: 8192, timeoutMs: 90_000, geminiOnly: true },
         ),
         dto.slot,
         words,
@@ -204,6 +213,7 @@ export class ReadingService implements OnApplicationBootstrap, OnModuleDestroy {
   // Bacaan harian: one published text per level for today (WIB), any topic.
   // Published without review, as asked; admins can still hide or delete it.
   async generateDaily(): Promise<void> {
+    if (!(await this.gemini.hasGemini())) return this.noKey();
     const day = jakartaDay();
     for (const level of LEVEL_WIRE_VALUES) {
       const has = await this.prisma.readingText.findFirst({
@@ -226,7 +236,7 @@ export class ReadingService implements OnApplicationBootstrap, OnModuleDestroy {
             ),
             [{ role: 'user', parts: [{ text: 'Write the text now.' }] }],
             GENERATE_SCHEMA,
-            { maxOutputTokens: 8192, timeoutMs: 90_000 },
+            { maxOutputTokens: 8192, timeoutMs: 90_000, geminiOnly: true },
           ),
           'A',
           [],

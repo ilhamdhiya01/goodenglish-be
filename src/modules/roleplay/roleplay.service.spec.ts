@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import type { AccessContext } from '../../common/types/access-context';
 import type { PrismaService } from '../../common/prisma/prisma.service';
+import { AiRouterService } from '../ai/ai-router.service';
 import type { AiSettingsService } from '../ai/ai-settings.service';
 import type { SttService, UploadedAudio } from '../stt/stt.service';
 import type { RoleplayContextDto } from './dto/roleplay.dto';
@@ -79,6 +80,7 @@ const setup = (
   const apiKey = opts.apiKey ?? 'key';
   const settings = {
     active: jest.fn().mockResolvedValue(apiKey ? { apiKey, model: 'm' } : null),
+    ollama: () => null,
   };
   const stt = {
     assertRate: jest.fn(),
@@ -90,7 +92,7 @@ const setup = (
   };
   const service = new RoleplayService(
     prisma as unknown as PrismaService,
-    settings as unknown as AiSettingsService,
+    new AiRouterService(settings as unknown as AiSettingsService),
     stt as unknown as SttService,
   );
   return { service, prisma, stt };
