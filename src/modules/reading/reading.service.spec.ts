@@ -1,5 +1,6 @@
 import {
   BadGatewayException,
+  Logger,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -140,6 +141,7 @@ const setup = (
   };
   const gemini = {
     generate: jest.fn(answer),
+    hasGemini: jest.fn().mockResolvedValue(true),
     failed: (err: unknown) =>
       err instanceof HttpException ? err : new BadGatewayException(),
   };
@@ -490,6 +492,22 @@ describe('ReadingService › Bacaan harian', () => {
     prisma.readingText.create.mock.calls.map(
       (c) => c[0].data as Record<string, unknown>,
     );
+
+  it('made by Gemini only; without a Gemini key skipped with one log line', async () => {
+    const { service, prisma, gemini } = setup();
+    await service.generateDaily();
+    for (const call of gemini.generate.mock.calls as unknown[][])
+      expect(call[3]).toMatchObject({ geminiOnly: true });
+
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    gemini.hasGemini.mockResolvedValue(false);
+    prisma.readingText.create.mockClear();
+    await service.generateDaily();
+    await service.generateDaily();
+    expect(prisma.readingText.create).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
 
   it('publishes one text per level for today, any topic, no week words', async () => {
     const { service, prisma, gemini } = setup();

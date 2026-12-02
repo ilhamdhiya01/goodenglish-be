@@ -29,6 +29,11 @@ export default () => ({
     ollamaModel: process.env.OLLAMA_MODEL ?? '',
     // Let the local model think first: better answers, several times slower.
     ollamaThink: process.env.OLLAMA_THINK === 'true',
+    // Tanya AI: no text from Ollama by then → cancel and ask Gemini.
+    ollamaFirstTextMs: Number(process.env.OLLAMA_FIRST_TEXT_MS ?? 25_000),
+    // JSON features: Ollama's share of the caller's time limit; Gemini gets
+    // what is left, so the total never exceeds the limit.
+    ollamaTimeShare: Number(process.env.OLLAMA_TIME_SHARE ?? 0.5),
   },
   stt: {
     // The faster-whisper container (stt/), reached over the Compose network.

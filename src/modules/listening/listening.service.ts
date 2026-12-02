@@ -84,6 +84,15 @@ export class ListeningService
   implements OnApplicationBootstrap, OnModuleDestroy
 {
   private readonly logger = new Logger(ListeningService.name);
+
+  // Materials are always made by Gemini (too long for the Mac's Ollama).
+  // Without a key: skip, logged once instead of every hour.
+  private warnedNoKey = false;
+  private noKey(): void {
+    if (this.warnedNoKey) return;
+    this.warnedNoKey = true;
+    this.logger.warn('Menyimak harian dilewati: belum ada key Gemini');
+  }
   private timer?: NodeJS.Timeout;
 
   constructor(
@@ -158,6 +167,7 @@ export class ListeningService
           }),
           [{ role: 'user', parts: [{ text: 'Write the item now.' }] }],
           GENERATE_SCHEMA,
+          { geminiOnly: true },
         );
         return parseGenerated(raw, type);
       }),
@@ -192,6 +202,7 @@ export class ListeningService
   // Menyimak harian: one dialog and one monolog per level for today (WIB),
   // any topic, published without review; admins can still hide or delete.
   async generateDaily(): Promise<void> {
+    if (!(await this.gemini.hasGemini())) return this.noKey();
     const day = jakartaDay();
     for (const level of LEVEL_WIRE_VALUES) {
       for (const type of ['dialog', 'monolog'] as const) {
@@ -217,6 +228,7 @@ export class ListeningService
               ),
               [{ role: 'user', parts: [{ text: 'Write the item now.' }] }],
               GENERATE_SCHEMA,
+              { geminiOnly: true },
             ),
             type,
           );

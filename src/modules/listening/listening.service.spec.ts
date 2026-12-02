@@ -1,5 +1,6 @@
 import {
   BadGatewayException,
+  Logger,
   ForbiddenException,
   NotFoundException,
   ServiceUnavailableException,
@@ -96,6 +97,7 @@ const setup = (opts: { key?: boolean; replies?: (string | Error)[] } = {}) => {
           )
         : Promise.resolve({}),
     ),
+    hasGemini: jest.fn().mockResolvedValue(opts.key !== false),
     generate: jest.fn(() => {
       const r = replies.shift() ?? good();
       return r instanceof Error ? Promise.reject(r) : Promise.resolve(r);
@@ -262,6 +264,22 @@ describe('ListeningService › Menyimak harian', () => {
       Promise.resolve(
         good(instruction.includes('monologue:') ? 'monolog' : 'dialog'),
       )) as never);
+
+  it('made by Gemini only; without a Gemini key skipped with one log line', async () => {
+    const { service, gemini } = setup();
+    byType(gemini);
+    await service.generateDaily();
+    for (const call of gemini.generate.mock.calls as unknown[][])
+      expect(call[3]).toMatchObject({ geminiOnly: true });
+
+    const noKey = setup({ key: false });
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    await noKey.service.generateDaily();
+    await noKey.service.generateDaily();
+    expect(noKey.prisma.listeningItem.create).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
 
   it('publishes a dialog and a monolog per level for today, any topic', async () => {
     const { service, prisma, gemini } = setup();

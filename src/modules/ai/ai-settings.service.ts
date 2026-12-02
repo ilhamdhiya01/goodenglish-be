@@ -42,12 +42,21 @@ const catalog = (warning: string | null) =>
 // edited from Admin › Tanya AI. Read on every question, so the row and the
 // decrypted key are cached in memory and dropped on every write — this
 // backend runs as a single process.
-/** What a call to the model needs; `ollamaUrl` only in local development. */
+/** The saved Gemini key and model (Admin › Tanya AI). */
 export interface ActiveAi {
   apiKey: string;
   model: string;
-  ollamaUrl?: string;
-  ollamaThink?: boolean;
+}
+
+/** The Ollama server from env (OLLAMA_*), tried before Gemini when set. */
+export interface OllamaSettings {
+  url: string;
+  model: string;
+  think: boolean;
+  /** Tanya AI: how long to wait for Ollama's first text before Gemini. */
+  firstTextMs: number;
+  /** JSON calls: share of the caller's time limit Ollama gets. */
+  timeShare: number;
 }
 
 @Injectable()
@@ -57,18 +66,23 @@ export class AiSettingsService {
   private models: { stamp: number; at: number; result: AiModelsDto } | null =
     null;
 
-  private readonly ollamaUrl: string;
-  private readonly ollamaModel: string;
-  private readonly ollamaThink: boolean;
+  private readonly ollamaSettings: OllamaSettings | null;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly encryption: EncryptionService,
     config: ConfigService,
   ) {
-    this.ollamaUrl = config.get<string>('ai.ollamaUrl') ?? '';
-    this.ollamaModel = config.get<string>('ai.ollamaModel') ?? '';
-    this.ollamaThink = config.get<boolean>('ai.ollamaThink') ?? false;
+    const url = config.get<string>('ai.ollamaUrl') ?? '';
+    this.ollamaSettings = url
+      ? {
+          url,
+          model: config.get<string>('ai.ollamaModel') ?? '',
+          think: config.get<boolean>('ai.ollamaThink') ?? false,
+          firstTextMs: config.get<number>('ai.ollamaFirstTextMs') ?? 25_000,
+          timeShare: config.get<number>('ai.ollamaTimeShare') ?? 0.5,
+        }
+      : null;
   }
 
   private async load(): Promise<Loaded> {
@@ -94,17 +108,13 @@ export class AiSettingsService {
     this.models = null;
   }
 
-  /** What AiService needs to call Gemini, or null if Tanya AI is off. */
+  /** The Ollama server to try first, or null when OLLAMA_URL is empty. */
+  ollama(): OllamaSettings | null {
+    return this.ollamaSettings;
+  }
+
+  /** The saved Gemini key and model, or null when no key is saved. */
   async active(): Promise<ActiveAi | null> {
-    // Local development: a local Ollama model, no key needed.
-    if (this.ollamaUrl)
-      return {
-        // Changes with the settings, so the cached client is rebuilt.
-        apiKey: `ollama:${this.ollamaUrl}:${this.ollamaThink}`,
-        model: this.ollamaModel,
-        ollamaUrl: this.ollamaUrl,
-        ollamaThink: this.ollamaThink,
-      };
     const { row, apiKey } = await this.load();
     return apiKey ? { apiKey, model: row?.model ?? DEFAULT_MODEL } : null;
   }

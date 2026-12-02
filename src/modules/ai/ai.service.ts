@@ -3,16 +3,14 @@ import {
   ForbiddenException,
   Injectable,
   Logger,
-  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { GoogleGenAI, ThinkingLevel, type Content } from '@google/genai';
+import { ThinkingLevel, type Content } from '@google/genai';
 import type { AccessContext } from '../../common/types/access-context';
 import { Menu } from '../../generated/prisma/enums';
 import { AiConversationsService } from './ai-conversations.service';
 import { AiQuotaService } from './ai-quota.service';
-import { AiSettingsService } from './ai-settings.service';
-import { createAiClient } from './gemini.client';
+import { AiRouterService } from './ai-router.service';
 import { chatInstruction } from './ai.prompts';
 import { ChatDto, MAX_QUESTION_CHARS } from './dto/chat.dto';
 
@@ -35,36 +33,18 @@ export interface ChatStart {
 @Injectable()
 export class AiService {
   private readonly logger = new Logger(AiService.name);
-  // One client per key: rebuilt only when an admin saves a different one.
-  private cached: { apiKey: string; client: GoogleGenAI } | null = null;
 
   constructor(
-    private readonly settings: AiSettingsService,
+    private readonly ai: AiRouterService,
     private readonly quota: AiQuotaService,
     private readonly conversations: AiConversationsService,
   ) {}
 
   // Everything that can reject a request, run before the SSE headers go out
-  // so the rejection is still a normal JSON error. Key and model come from
-  // Admin › Tanya AI on every call, so a change applies right away.
-  private async gate(
-    access: AccessContext,
-  ): Promise<{ client: GoogleGenAI; model: string }> {
+  // so the rejection is still a normal JSON error.
+  private async gate(access: AccessContext): Promise<void> {
     assertAiMenu(access);
-    const active = await this.settings.active();
-    if (!active) {
-      throw new ServiceUnavailableException({
-        field: '',
-        message: 'ai_unavailable',
-      });
-    }
-    if (this.cached?.apiKey !== active.apiKey) {
-      this.cached = {
-        apiKey: active.apiKey,
-        client: createAiClient(active),
-      };
-    }
-    return { client: this.cached.client, model: active.model };
+    await this.ai.assertAvailable();
   }
 
   // Starts the answer stream and returns its text chunks. Quota is taken
@@ -76,7 +56,7 @@ export class AiService {
     dto: ChatDto,
     abortSignal?: AbortSignal,
   ): Promise<ChatStart> {
-    const { client, model } = await this.gate(access);
+    await this.gate(access);
     const last = dto.messages[dto.messages.length - 1];
     if (last.role !== 'user' || last.text.length > MAX_QUESTION_CHARS) {
       throw new UnprocessableEntityException({
@@ -95,17 +75,19 @@ export class AiService {
     }));
     let stream: AsyncGenerator<{ text?: string }>;
     try {
-      stream = await client.models.generateContentStream({
-        model,
-        contents,
-        config: {
-          systemInstruction: chatInstruction(dto.context),
-          maxOutputTokens: 2048,
-          temperature: 0.4,
-          thinkingConfig: CHAT_THINKING,
-          abortSignal,
+      // Ollama first while it is up; it falls back to Gemini on its own.
+      stream = await this.ai.stream(
+        {
+          contents,
+          config: {
+            systemInstruction: chatInstruction(dto.context),
+            maxOutputTokens: 2048,
+            temperature: 0.4,
+            thinkingConfig: CHAT_THINKING,
+          },
         },
-      });
+        abortSignal,
+      );
     } catch (err) {
       await this.quota.refund(access.tokenId);
       this.logger.error(err instanceof Error ? err.message : err);
