@@ -22,7 +22,7 @@ jest.mock('../../common/prisma/prisma.service', () => ({
 jest.mock('./ai-settings.service', () => ({ AiSettingsService: class {} }));
 
 const generateContentStream = jest.fn();
-// The Mac's Ollama, used only by the fallback tests below.
+// The Mac's Ollama, the fallback when Gemini fails (tests below).
 const ollamaStream = jest.fn();
 jest.mock('./ollama.client', () => ({
   createOllama: jest.fn(() => ({
@@ -68,8 +68,9 @@ const setup = (apiKey = 'key', ollama = false) => {
   return { service, quota, settings, conversations };
 };
 
-// A plain generator is enough: `for await` also walks sync iterables.
-function* chunks(...texts: string[]) {
+// A stream, as the SDK returns it.
+async function* chunks(...texts: string[]) {
+  await Promise.resolve();
   for (const text of texts) yield { text };
 }
 
@@ -229,27 +230,20 @@ describe('chatInstruction', () => {
     expect(prompt).toContain('riwayat percakapan');
   });
 
-  describe('with Ollama (the Mac at home) in front', () => {
-    beforeEach(() => {
-      // /api/ps: the model is loaded, so Ollama is tried first.
-      global.fetch = jest
-        .fn()
-        .mockResolvedValue(
-          new Response(JSON.stringify({ models: [{ name: 'qwen' }] })),
-        );
-    });
-
-    it('Ollama fails before answering: Gemini answers, one quota, one saved question', async () => {
+  describe('with Ollama (the Mac at home) behind Gemini', () => {
+    it('Gemini fails before answering: Ollama answers, one quota, one saved question', async () => {
       const { service, quota, conversations } = setup('key', true);
-      ollamaStream.mockRejectedValue(new Error('Ollama 500'));
-      generateContentStream.mockResolvedValue(chunks('dari ', 'Gemini'));
+      generateContentStream.mockRejectedValue(
+        Object.assign(new Error('503 high demand'), { status: 503 }),
+      );
+      ollamaStream.mockResolvedValue(chunks('dari ', 'Ollama'));
 
       const { stream } = await service.startChat(access(), ask());
       const out: string[] = [];
       for await (const t of stream) out.push(t);
 
-      expect(out.join('')).toBe('dari Gemini');
-      expect(ollamaStream).toHaveBeenCalledTimes(1);
+      expect(out.join('')).toBe('dari Ollama');
+      expect(generateContentStream).toHaveBeenCalledTimes(1);
       expect(quota.consume).toHaveBeenCalledTimes(1);
       expect(quota.refund).not.toHaveBeenCalled();
       expect(conversations.saveQuestion).toHaveBeenCalledTimes(1);
@@ -257,8 +251,8 @@ describe('chatInstruction', () => {
 
     it('both fail: the question is refunded and nothing is saved', async () => {
       const { service, quota, conversations } = setup('key', true);
-      ollamaStream.mockRejectedValue(new Error('Ollama 500'));
       generateContentStream.mockRejectedValue(new Error('503 high demand'));
+      ollamaStream.mockRejectedValue(new Error('Ollama 500'));
 
       await expect(service.startChat(access(), ask())).rejects.toBeInstanceOf(
         BadGatewayException,

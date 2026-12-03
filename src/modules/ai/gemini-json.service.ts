@@ -16,8 +16,8 @@ export interface GeminiJsonOptions {
   geminiOnly?: boolean;
 }
 
-// One JSON-schema call with the model AiRouterService picks (Ollama while it
-// is up, else the Gemini key and model from Admin › Tanya AI). Used by the
+// One JSON-schema call with the model AiRouterService picks (Gemini from
+// Admin › Tanya AI, Ollama when Gemini fails). Used by the
 // features that need structured output. Callers parse and validate `text`.
 @Injectable()
 export class GeminiJsonService {

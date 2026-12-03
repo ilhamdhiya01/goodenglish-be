@@ -8,23 +8,21 @@ import { AiSettingsService, type OllamaSettings } from './ai-settings.service';
 import { createGemini } from './gemini.client';
 import { createOllama } from './ollama.client';
 
-// Which model answers: Ollama (OLLAMA_URL, a Mac at home) while it is up and
-// has its model loaded, otherwise Gemini with the key and model saved in
-// Admin › Tanya AI. One place for Tanya AI, the JSON features and Main peran.
-// Health lives in memory: this backend runs as a single process.
+// Which model answers: Gemini (key and model from Admin › Tanya AI), and the
+// Ollama model (OLLAMA_URL, a Mac at home) only when Gemini fails. One place
+// for Tanya AI, the JSON features and Main peran. Failures are remembered in
+// memory: this backend runs as a single process.
 
 /** A request without its model: the model goes with the client picked. */
 export type AiParams = Omit<GenerateContentParameters, 'model'>;
 
-const PS_TIMEOUT_MS = 2_000;
-const HEALTHY_FOR_MS = 30_000;
-const UNHEALTHY_FOR_MS = 15_000;
-// Loading a model can take a while; the flag must not stay stuck forever.
-const WARM_TIMEOUT_MS = 5 * 60_000;
+// After a failure, that model is skipped for this long, then tried again.
+const DOWN_FOR_MS = 60_000;
 
-type Route =
-  | { via: 'gemini'; client: GoogleGenAI; model: string }
-  | { via: 'ollama'; client: GoogleGenAI; model: string; o: OllamaSettings };
+type Via = 'gemini' | 'ollama';
+type Route = { via: Via; client: GoogleGenAI; model: string };
+
+const NAME: Record<Via, string> = { gemini: 'Gemini', ollama: 'Ollama' };
 
 const unavailable = () =>
   new ServiceUnavailableException({ field: '', message: 'ai_unavailable' });
@@ -32,6 +30,13 @@ const unavailable = () =>
 // For logs: the error's message only, never a prompt or an answer.
 const reason = (err: unknown) =>
   (err instanceof Error ? err.message : String(err)).slice(0, 120);
+
+// 400 is the request itself (a blocked or malformed prompt): the other model
+// would get the same request, so it is not a reason to switch. A wrong key
+// also answers 400, and should switch.
+const worthSwitching = (err: unknown) =>
+  (err as { status?: number }).status !== 400 ||
+  /API[ _]key not valid|API_KEY_INVALID/i.test(reason(err));
 
 // Rejects after `ms` and aborts `ctl`, so the request itself is cancelled.
 const withTimeout = <T>(
@@ -62,10 +67,8 @@ export class AiRouterService {
   private readonly logger = new Logger(AiRouterService.name);
   private gemini: { apiKey: string; client: GoogleGenAI } | null = null;
   private ollama: { key: string; client: GoogleGenAI } | null = null;
-  private health: { ok: boolean; at: number; why: string } | null = null;
-  private checking: Promise<boolean> | null = null;
-  private warming = false;
-  private lastVia: Route['via'] | null = null;
+  private down: Partial<Record<Via, number>> = {};
+  private lastVia: Via = 'gemini';
 
   constructor(private readonly settings: AiSettingsService) {}
 
@@ -80,69 +83,53 @@ export class AiRouterService {
   }
 
   /**
-   * Tanya AI. On Ollama, a failure or no text within firstTextMs is asked
-   * again once on Gemini; once text has flowed, a failure is not repeated
-   * (the learner would see the answer twice).
+   * Tanya AI. With two models, each gets firstTextMs to start answering; a
+   * failure before any text is asked again once on the other. Once text has
+   * flowed, a failure is not repeated (the learner would see it twice).
    */
   async stream(
     params: AiParams,
     signal?: AbortSignal,
   ): Promise<AsyncGenerator<{ text?: string }>> {
-    const route = await this.route();
+    const routes = await this.routes();
+    const o = this.settings.ollama();
     const ask = (r: Route, abortSignal?: AbortSignal) =>
       r.client.models.generateContentStream({
         ...params,
         model: r.model,
         config: { ...params.config, abortSignal },
       });
-    if (route.via === 'gemini') return ask(route, signal);
+    // One model only: no one to hand over to, so no limit (as before).
+    if (routes.length === 1 || !o) return ask(routes[0], signal);
 
-    const ctl = linked(signal);
-    const start = Date.now();
-    let first: {
-      it: AsyncIterator<{ text?: string }>;
-      r: IteratorResult<{ text?: string }>;
-    };
-    try {
-      first = await withTimeout(
-        async () => {
-          const it = (await ask(route, ctl.signal))[Symbol.asyncIterator]();
-          const r = await it.next();
-          if (r.done) throw new Error('empty answer');
-          return { it, r };
-        },
-        route.o.firstTextMs,
-        ctl,
-      );
-    } catch (err) {
-      ctl.abort();
-      if (signal?.aborted) throw err;
-      const gemini = await this.fallback(err);
-      if (!gemini) throw err;
-      return ask(gemini, signal);
-    }
-    const firstMs = Date.now() - start;
-    const logger = this.logger;
-    const markDown = (why: string) => this.markDown(why);
-    return (async function* () {
+    for (const [i, route] of routes.entries()) {
+      const ctl = linked(signal);
+      const start = Date.now();
       try {
-        yield first.r.value;
-        for (let n = await first.it.next(); !n.done; n = await first.it.next())
-          yield n.value;
-        logger.log(
-          `Ollama menjawab: teks pertama ${firstMs} ms, total ${Date.now() - start} ms`,
+        const first = await withTimeout(
+          async () => {
+            const it = (await ask(route, ctl.signal))[Symbol.asyncIterator]();
+            const r = await it.next();
+            if (r.done) throw new Error('empty answer');
+            return { it, r };
+          },
+          o.firstTextMs,
+          ctl,
         );
+        this.switchTo(route.via);
+        return this.rest(route.via, first, start, signal);
       } catch (err) {
-        if (!signal?.aborted)
-          markDown(`gagal di tengah jawaban (${reason(err)})`);
-        throw err;
+        ctl.abort();
+        if (signal?.aborted) throw err;
+        if (!this.failed(route.via, err) || i === routes.length - 1) throw err;
       }
-    })();
+    }
+    throw unavailable(); // not reached: the loop returns or throws
   }
 
   /**
-   * JSON features and Main peran: one answer within `timeoutMs`. Ollama gets
-   * its share of it (all of it without a Gemini key); Gemini what is left.
+   * JSON features and Main peran: one answer within `timeoutMs`. With two
+   * models, the first gets its share of it and the other what is left.
    * `geminiOnly`: long answers (materials, summaries) never go to Ollama.
    */
   async generate(
@@ -150,25 +137,68 @@ export class AiRouterService {
     opts: { timeoutMs: number; geminiOnly?: boolean },
   ): Promise<string | undefined> {
     const start = Date.now();
-    const route = opts.geminiOnly
-      ? await this.geminiRoute()
-      : await this.route();
-    if (!route) throw unavailable();
-    if (route.via === 'gemini') return this.call(route, params, opts.timeoutMs);
+    if (opts.geminiOnly) {
+      const gemini = await this.geminiRoute();
+      if (!gemini) throw unavailable();
+      return this.call(gemini, params, opts.timeoutMs);
+    }
+    const routes = await this.routes();
+    const o = this.settings.ollama();
+    if (routes.length === 1 || !o)
+      return this.call(routes[0], params, opts.timeoutMs);
 
-    const canFallBack = await this.hasGemini();
-    const budget = canFallBack
-      ? Math.round(opts.timeoutMs * route.o.timeShare)
-      : opts.timeoutMs;
+    const [first, second] = routes;
     try {
-      const text = await this.call(route, params, budget);
-      this.logger.log(`Ollama menjawab (JSON): total ${Date.now() - start} ms`);
+      const text = await this.call(
+        first,
+        params,
+        Math.round(opts.timeoutMs * (1 - o.timeShare)),
+      );
+      this.switchTo(first.via);
       return text;
     } catch (err) {
-      const gemini = canFallBack ? await this.fallback(err) : null;
-      if (!gemini) throw err;
-      return this.call(gemini, params, opts.timeoutMs - (Date.now() - start));
+      if (!this.failed(first.via, err)) throw err;
+      const text = await this.call(
+        second,
+        params,
+        opts.timeoutMs - (Date.now() - start),
+      ).catch((e: unknown) => {
+        this.failed(second.via, e);
+        throw e;
+      });
+      this.logger.log(
+        `${NAME[second.via]} menjawab (JSON): total ${Date.now() - start} ms`,
+      );
+      this.switchTo(second.via);
+      return text;
     }
+  }
+
+  // The rest of a streamed answer; a failure here marks the model down.
+  private rest(
+    via: Via,
+    first: {
+      it: AsyncIterator<{ text?: string }>;
+      r: IteratorResult<{ text?: string }>;
+    },
+    start: number,
+    signal?: AbortSignal,
+  ) {
+    const logger = this.logger;
+    const markDown = (why: string) => this.markDown(via, why);
+    return (async function* () {
+      try {
+        yield first.r.value;
+        for (let n = await first.it.next(); !n.done; n = await first.it.next())
+          yield n.value;
+        if (via === 'ollama')
+          logger.log(`Ollama menjawab: total ${Date.now() - start} ms`);
+      } catch (err) {
+        if (!signal?.aborted)
+          markDown(`gagal di tengah jawaban (${reason(err)})`);
+        throw err;
+      }
+    })();
   }
 
   private async call(
@@ -190,30 +220,31 @@ export class AiRouterService {
     return res.text;
   }
 
-  private async route(): Promise<Route> {
+  // The models to ask, in order: Gemini first, unless it failed within the
+  // last DOWN_FOR_MS and Ollama didn't.
+  private async routes(): Promise<Route[]> {
     const o = this.settings.ollama();
-    if (!o) {
-      const gemini = await this.geminiRoute();
-      if (!gemini) throw unavailable();
-      return gemini;
-    }
-    if (await this.healthy(o)) {
-      this.switchTo('ollama');
-      return this.ollamaRoute(o);
-    }
     const gemini = await this.geminiRoute();
-    // No Gemini key: Ollama anyway, as before this fallback existed.
-    if (!gemini) return this.ollamaRoute(o);
-    this.switchTo('gemini');
-    return gemini;
+    const routes = [gemini, o && this.ollamaRoute(o)].filter(
+      (r): r is Route => !!r,
+    );
+    if (!routes.length) throw unavailable();
+    const isDown = (r: Route) => (this.down[r.via] ?? 0) > Date.now();
+    return isDown(routes[0]) && routes[1] && !isDown(routes[1])
+      ? [routes[1], routes[0]]
+      : routes;
   }
 
-  // Ollama failed before answering: mark it down and hand over to Gemini.
-  private async fallback(err: unknown): Promise<Route | null> {
-    const gemini = await this.geminiRoute();
-    this.markDown(reason(err));
-    if (gemini) this.switchTo('gemini');
-    return gemini;
+  // A model failed before answering: false when it isn't a reason to switch.
+  private failed(via: Via, err: unknown): boolean {
+    if (!worthSwitching(err)) return false;
+    this.markDown(via, reason(err));
+    return true;
+  }
+
+  private markDown(via: Via, why: string) {
+    this.down[via] = Date.now() + DOWN_FOR_MS;
+    this.logger.warn(`${NAME[via]} gagal: ${why}`);
   }
 
   private async geminiRoute(): Promise<Route | null> {
@@ -231,72 +262,13 @@ export class AiRouterService {
     const key = `${o.url}|${o.think}`;
     if (this.ollama?.key !== key)
       this.ollama = { key, client: createOllama(o.url, o.think) };
-    return { via: 'ollama', client: this.ollama.client, model: o.model, o };
+    return { via: 'ollama', client: this.ollama.client, model: o.model };
   }
 
-  // One line per switch, with the reason from the last health check.
-  private switchTo(via: Route['via']) {
+  // One line each time the answering model changes.
+  private switchTo(via: Via) {
     if (this.lastVia === via) return;
     this.lastVia = via;
-    const name = via === 'ollama' ? 'Ollama' : 'Gemini';
-    this.logger.log(`Jalur AI → ${name}: ${this.health?.why ?? 'awal'}`);
-  }
-
-  private markDown(why: string) {
-    this.health = { ok: false, at: Date.now(), why };
-  }
-
-  // Remembered 30 s when up, 15 s when down; checks at the same time share
-  // one request. Only AI requests trigger a check: no background timer.
-  private healthy(o: OllamaSettings): Promise<boolean> {
-    const h = this.health;
-    if (h && Date.now() - h.at < (h.ok ? HEALTHY_FOR_MS : UNHEALTHY_FOR_MS))
-      return Promise.resolve(h.ok);
-    return (this.checking ??= this.check(o).finally(() => {
-      this.checking = null;
-    }));
-  }
-
-  // Up = /api/ps answers 200 and lists our model as loaded.
-  private async check(o: OllamaSettings): Promise<boolean> {
-    const set = (ok: boolean, why: string) => {
-      this.health = { ok, at: Date.now(), why };
-      return ok;
-    };
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), PS_TIMEOUT_MS);
-    try {
-      const res = await fetch(`${o.url}/api/ps`, { signal: ctl.signal });
-      if (!res.ok) return set(false, `/api/ps menjawab ${res.status}`);
-      const body = (await res.json()) as { models?: { name?: string }[] };
-      if (body.models?.some((m) => m.name === o.model))
-        return set(true, 'model sudah dimuat');
-      this.warm(o);
-      return set(false, 'model belum dimuat');
-    } catch (err) {
-      return set(false, `Ollama tidak bisa dihubungi (${reason(err)})`);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  // Server up, model not loaded: load it in the background, one at a time.
-  private warm(o: OllamaSettings) {
-    if (this.warming) return;
-    this.warming = true;
-    this.logger.log(`Memuat model Ollama ${o.model} di latar belakang`);
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), WARM_TIMEOUT_MS);
-    void fetch(`${o.url}/api/generate`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: o.model }),
-      signal: ctl.signal,
-    })
-      .catch(() => undefined)
-      .finally(() => {
-        clearTimeout(timer);
-        this.warming = false;
-      });
+    this.logger.log(`Jalur AI → ${NAME[via]}`);
   }
 }

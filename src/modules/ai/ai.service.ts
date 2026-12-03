@@ -75,7 +75,7 @@ export class AiService {
     }));
     let stream: AsyncGenerator<{ text?: string }>;
     try {
-      // Ollama first while it is up; it falls back to Gemini on its own.
+      // Gemini first; the router hands over to Ollama when Gemini fails.
       stream = await this.ai.stream(
         {
           contents,

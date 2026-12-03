@@ -48,14 +48,14 @@ export interface ActiveAi {
   model: string;
 }
 
-/** The Ollama server from env (OLLAMA_*), tried before Gemini when set. */
+/** The Ollama server from env (OLLAMA_*), asked when Gemini fails. */
 export interface OllamaSettings {
   url: string;
   model: string;
   think: boolean;
-  /** Tanya AI: how long to wait for Ollama's first text before Gemini. */
+  /** Tanya AI: how long to wait for a model's first text before the other. */
   firstTextMs: number;
-  /** JSON calls: share of the caller's time limit Ollama gets. */
+  /** JSON calls: share of the caller's time limit kept for the second model. */
   timeShare: number;
 }
 
@@ -80,7 +80,7 @@ export class AiSettingsService {
           model: config.get<string>('ai.ollamaModel') ?? '',
           think: config.get<boolean>('ai.ollamaThink') ?? false,
           firstTextMs: config.get<number>('ai.ollamaFirstTextMs') ?? 25_000,
-          timeShare: config.get<number>('ai.ollamaTimeShare') ?? 0.5,
+          timeShare: config.get<number>('ai.ollamaTimeShare') ?? 0.25,
         }
       : null;
   }
@@ -108,7 +108,7 @@ export class AiSettingsService {
     this.models = null;
   }
 
-  /** The Ollama server to try first, or null when OLLAMA_URL is empty. */
+  /** The Ollama server behind Gemini, or null when OLLAMA_URL is empty. */
   ollama(): OllamaSettings | null {
     return this.ollamaSettings;
   }
