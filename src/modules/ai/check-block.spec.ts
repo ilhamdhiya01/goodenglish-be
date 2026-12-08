@@ -3,6 +3,7 @@ import {
   CheckSplitter,
   parseCheck,
   pipeAnswer,
+  withoutCheckBlock,
 } from './check-block';
 
 const run = (chunks: string[]) => {
@@ -46,6 +47,15 @@ describe('CheckSplitter', () => {
     const r = run(['Benar.', '\n<', '<<', 'CE', 'K {"is_correct":true}']);
     expect(r.shown).toBe('Benar.\n');
     expect(r.shown).not.toContain('<');
+  });
+});
+
+describe('withoutCheckBlock', () => {
+  it('drops a leaked block from a stored answer, keeps others', () => {
+    expect(
+      withoutCheckBlock('Sudah benar.\n\n<<CEK\n{"is_correct":true}'),
+    ).toBe('Sudah benar.');
+    expect(withoutCheckBlock('a << 5')).toBe('a << 5');
   });
 });
 

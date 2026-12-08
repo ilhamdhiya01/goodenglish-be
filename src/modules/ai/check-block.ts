@@ -21,6 +21,12 @@ export const CHECK_MARKER = '<<<CEK';
 const MARKER_SEEN = /<{2,}\s*CEK/;
 const MARKER_START = /<+\s*(?:CE?)?$/;
 
+/** A stored answer without a block that leaked before the marker was caught. */
+export const withoutCheckBlock = (text: string): string => {
+  const m = MARKER_SEEN.exec(text);
+  return m ? text.slice(0, m.index).trimEnd() : text;
+};
+
 export interface SentenceCheck {
   /** The learner's sentence that was checked, as written. */
   original: string;

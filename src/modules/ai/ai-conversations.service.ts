@@ -7,6 +7,7 @@ import {
   AiConversationSummaryDto,
 } from './dto/ai-conversation.dto';
 import type { AiRole } from './dto/chat.dto';
+import { withoutCheckBlock } from './check-block';
 
 const TITLE_CHARS = 120;
 const LIST_LIMIT = 50;
@@ -152,7 +153,8 @@ export class AiConversationsService {
           new AiChatMessageDto({
             id: m.id,
             role: ROLE_WIRE[m.role],
-            text: m.text,
+            text:
+              m.role === AiRoleDb.MODEL ? withoutCheckBlock(m.text) : m.text,
             word: m.word
               ? { word: m.word, meaning: m.wordMeaning ?? undefined }
               : undefined,
