@@ -17,6 +17,9 @@ import {
 // as its own SSE event (`check`) for "Buku kesalahanku".
 
 export const CHECK_MARKER = '<<<CEK';
+// Models sometimes write it with two or four '<' (Gemini: "<<CEK").
+const MARKER_SEEN = /<{2,}\s*CEK/;
+const MARKER_START = /<+\s*(?:CE?)?$/;
 
 export interface SentenceCheck {
   /** The learner's sentence that was checked, as written. */
@@ -53,16 +56,15 @@ export class CheckSplitter {
       return '';
     }
     this.buf += chunk;
-    const at = this.buf.indexOf(CHECK_MARKER);
-    if (at >= 0) {
-      const out = this.buf.slice(0, at);
-      this.block = this.buf.slice(at + CHECK_MARKER.length);
+    const m = MARKER_SEEN.exec(this.buf);
+    if (m) {
+      const out = this.buf.slice(0, m.index);
+      this.block = this.buf.slice(m.index + m[0].length);
       this.buf = '';
       return out;
     }
-    // Hold back the longest tail that is a prefix of the marker.
-    let keep = Math.min(CHECK_MARKER.length - 1, this.buf.length);
-    while (keep > 0 && !CHECK_MARKER.startsWith(this.buf.slice(-keep))) keep--;
+    // Hold back a tail that could still grow into the marker.
+    const keep = MARKER_START.exec(this.buf)?.[0].length ?? 0;
     const out = this.buf.slice(0, this.buf.length - keep);
     this.buf = this.buf.slice(this.buf.length - keep);
     return out;

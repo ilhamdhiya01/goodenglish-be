@@ -30,6 +30,18 @@ describe('CheckSplitter', () => {
     }
   });
 
+  it('also cuts a marker written with two or four "<"', () => {
+    for (const mark of ['<<CEK', '<<<<CEK', '<< CEK']) {
+      const r = run([
+        'Sudah benar.\n\n<',
+        `${mark.slice(1)}\n`,
+        '{"is_correct":true}',
+      ]);
+      expect(r.shown).toBe('Sudah benar.\n\n');
+      expect(r.block?.trim()).toBe('{"is_correct":true}');
+    }
+  });
+
   it('never shows any part of the marker', () => {
     const r = run(['Benar.', '\n<', '<<', 'CE', 'K {"is_correct":true}']);
     expect(r.shown).toBe('Benar.\n');
