@@ -133,9 +133,10 @@ export class ListeningService
       },
       orderBy: [{ week: 'asc' }, { publishedAt: 'asc' }],
     });
-    // Weekly items have no slot: only a daily one gives way to the goal's.
+    // An item for the goal replaces the ones for every goal of the same day
+    // (daily) or week (weekly), and type, as Bacaan does per slot.
     return preferGoal(items, (i) =>
-      i.day ? `${i.day.toISOString()}|${i.type}` : i.id,
+      i.day ? `${i.day.toISOString()}|${i.type}` : `w${i.week}|${i.type}`,
     ).map(toDto);
   }
 

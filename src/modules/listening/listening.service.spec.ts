@@ -145,18 +145,26 @@ describe('ListeningService', () => {
       });
     });
 
-    it('a daily item for the goal replaces the one for every goal; weekly ones all stay', async () => {
+    it('an item for the goal replaces the ones for every goal of its day or week and type', async () => {
       const { service, prisma } = setup();
       const day = new Date('2026-12-14');
       prisma.listeningItem.findMany.mockResolvedValue([
         row({ id: 'w1', goal: null }),
         row({ id: 'w2', goal: 'kerja' }),
+        row({ id: 'w-mono', goal: null, type: 'MONOLOG' }),
+        row({ id: 'w4', goal: null, week: 4 }),
         row({ id: 'd-all', week: 0, day, goal: null }),
         row({ id: 'd-kerja', week: 0, day, goal: 'kerja' }),
         row({ id: 'm-all', week: 0, day, goal: null, type: 'MONOLOG' }),
       ]);
       const items = await service.listPublished(access(), 'pre', 'kerja');
-      expect(items.map((i) => i.id)).toEqual(['w1', 'w2', 'd-kerja', 'm-all']);
+      expect(items.map((i) => i.id)).toEqual([
+        'w2',
+        'w-mono',
+        'w4',
+        'd-kerja',
+        'm-all',
+      ]);
     });
 
     it('refuses tokens without the menu or the level', async () => {
