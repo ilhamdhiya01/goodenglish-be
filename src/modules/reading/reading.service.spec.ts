@@ -159,13 +159,18 @@ describe('ReadingService', () => {
     const res = await service.listPublished(access(), 'pre');
     const where = (
       prisma.readingText.findMany.mock.calls[0] as unknown as [
-        { where: { OR: { day: null | { gte: Date } }[] } },
+        { where: { AND: [{ OR: { day: null | { gte: Date } }[] }, object] } },
       ]
     )[0].where;
     expect(where).toMatchObject({ level: 'PRE', status: 'PUBLISHED' });
     // Weekly texts always; daily ones from 6 days ago (WIB) on.
-    const from = (where.OR[1].day as { gte: Date }).gte;
-    expect(where.OR[0]).toEqual({ day: null });
+    const days = where.AND[0].OR;
+    const from = (days[1].day as { gte: Date }).gte;
+    expect(days[0]).toEqual({ day: null });
+    // No goal sent: Sehari-hari, plus texts for every goal.
+    expect(where.AND[1]).toEqual({
+      OR: [{ goal: null }, { goal: 'harian' }],
+    });
     expect((jakartaDay().getTime() - from.getTime()) / 86_400_000).toBe(6);
     expect(res[0]).toMatchObject({ level: 'pre', slot: 'A', status: 'draft' });
     await expect(
@@ -174,6 +179,21 @@ describe('ReadingService', () => {
     await expect(
       service.listPublished(access({ menus: ['VOCAB'] as never }), 'pre'),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it("a text for the learner's goal replaces the one for every goal in its place", async () => {
+    const { service, prisma } = setup();
+    const day = new Date('2026-12-14');
+    prisma.readingText.findMany.mockResolvedValue([
+      row({ id: 'all-1A', week: 1, slot: 'A', goal: null }),
+      row({ id: 'kerja-1A', week: 1, slot: 'A', goal: 'kerja' }),
+      row({ id: 'all-1B', week: 1, slot: 'B', goal: null }),
+      row({ id: 'all-day', week: 0, slot: 'A', day, goal: null }),
+      row({ id: 'kerja-day', week: 0, slot: 'A', day, goal: 'kerja' }),
+    ]);
+    const res = await service.listPublished(access(), 'pre', 'kerja');
+    expect(res.map((t) => t.id)).toEqual(['kerja-1A', 'all-1B', 'kerja-day']);
+    expect(res[0].goal).toBe('kerja');
   });
 
   it('admin list: week 0 means the daily texts, not every week', async () => {
@@ -509,16 +529,19 @@ describe('ReadingService › Bacaan harian', () => {
     warn.mockRestore();
   });
 
-  it('publishes one text per level for today, any topic, no week words', async () => {
+  it('publishes one text per level and goal for today, no week words', async () => {
     const { service, prisma, gemini } = setup();
     prisma.readingText.findMany.mockResolvedValue([{ title: 'Old topic' }]);
     await service.generateDaily();
     const data = dailyData(prisma);
-    expect(data.map((d) => d.level)).toEqual([
-      'BEGINNER',
-      'PRE',
-      'INTER',
-      'UPPER',
+    expect(data).toHaveLength(12);
+    expect(
+      data.slice(0, 4).map((d) => `${d.level as string} ${d.goal as string}`),
+    ).toEqual([
+      'BEGINNER harian',
+      'BEGINNER kerja',
+      'BEGINNER luar-negeri',
+      'PRE harian',
     ]);
     expect(data[0]).toMatchObject({
       week: 0,
@@ -530,24 +553,33 @@ describe('ReadingService › Bacaan harian', () => {
       warnings: [],
     });
     const prompt = (gemini.generate.mock.calls[0] as unknown as [string])[0];
-    expect(prompt).toContain('Topic: free');
+    expect(prompt).toContain(
+      'Topic: something interesting about everyday life',
+    );
+    expect((gemini.generate.mock.calls[1] as unknown as [string])[0]).toContain(
+      'office work',
+    );
     expect(prompt).toContain('Old topic');
     expect(prompt).not.toContain('vocabulary (Kosakata)');
   });
 
-  it("skips levels that already have today's text", async () => {
+  it("skips a level and goal that already have today's text", async () => {
     const { service, prisma, gemini } = setup();
     prisma.readingText.findFirst.mockImplementation(
-      (a: { where: { level: string } }) =>
-        Promise.resolve(a.where.level === 'PRE' ? { id: 'x' } : null),
+      (a: { where: { level: string; goal: string } }) =>
+        Promise.resolve(
+          a.where.level === 'PRE' && a.where.goal === 'kerja'
+            ? { id: 'x' }
+            : null,
+        ),
     );
     await service.generateDaily();
-    expect(dailyData(prisma).map((d) => d.level)).toEqual([
-      'BEGINNER',
-      'INTER',
-      'UPPER',
-    ]);
-    expect(gemini.generate).toHaveBeenCalledTimes(3);
+    const made = dailyData(prisma).map(
+      (d) => `${d.level as string} ${d.goal as string}`,
+    );
+    expect(made).toHaveLength(11);
+    expect(made).not.toContain('PRE kerja');
+    expect(gemini.generate).toHaveBeenCalledTimes(11);
   });
 
   it('retries an answer whose find_word is not in the text', async () => {
@@ -563,8 +595,12 @@ describe('ReadingService › Bacaan harian', () => {
       Promise.resolve(n++ === 0 ? missing() : good()),
     );
     prisma.readingText.findFirst.mockImplementation(
-      (a: { where: { level: string } }) =>
-        Promise.resolve(a.where.level === 'PRE' ? null : { id: 'x' }),
+      (a: { where: { level: string; goal: string } }) =>
+        Promise.resolve(
+          a.where.level === 'PRE' && a.where.goal === 'harian'
+            ? null
+            : { id: 'x' },
+        ),
     );
     await service.generateDaily();
     expect(n).toBe(2);
@@ -583,7 +619,8 @@ describe('ReadingService › Bacaan harian', () => {
       .mockRejectedValueOnce(new ServiceUnavailableException())
       .mockImplementation(() => Promise.resolve(good()));
     await expect(service.generateDaily()).resolves.toBeUndefined();
-    // BEGINNER: no key (no retry); PRE: lost the race; INTER, UPPER: made.
-    expect(prisma.readingText.create).toHaveBeenCalledTimes(3);
+    // BEGINNER harian: no key (no retry); BEGINNER kerja: lost the race;
+    // the other 10 made.
+    expect(prisma.readingText.create).toHaveBeenCalledTimes(11);
   });
 });

@@ -18,6 +18,7 @@ import {
   LEVEL_WIRE_VALUES,
   type LevelWire,
 } from '../../../common/token/access-enums';
+import { TUJUAN, type Tujuan } from '../../../common/tujuan';
 import type {
   GlossaryEntry,
   ReadingParagraph,
@@ -66,6 +67,11 @@ export class GenerateReadingDto {
   @ValidateNested()
   @Type(() => TenseDto)
   tense?: TenseDto;
+
+  // Tujuan belajar it is for; left out = every goal.
+  @IsOptional()
+  @IsIn(TUJUAN)
+  goal?: Tujuan;
 }
 
 export class ParagraphDto {
@@ -196,6 +202,11 @@ export class AdminListQueryDto {
 export class LearnerListQueryDto {
   @IsIn(LEVEL_WIRE_VALUES)
   level!: LevelWire;
+
+  // The learner's goal (Sehari-hari when left out).
+  @IsOptional()
+  @IsIn(TUJUAN)
+  goal?: Tujuan;
 }
 
 // Tap-a-word in a text, for a word in neither Kosakata nor the glossary.
@@ -230,6 +241,8 @@ export class ReadingTextDto {
   publishedAt!: Date | null;
   /** Bacaan harian: its WIB day (YYYY-MM-DD); null for weekly A/B texts. */
   day!: string | null;
+  /** Tujuan belajar it is for; null = every goal. */
+  goal!: Tujuan | null;
   createdAt!: Date;
   updatedAt!: Date;
 

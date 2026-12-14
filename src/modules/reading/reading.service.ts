@@ -19,6 +19,13 @@ import {
   type LevelWire,
 } from '../../common/token/access-enums';
 import type { AccessContext } from '../../common/types/access-context';
+import {
+  TUJUAN,
+  forGoal,
+  isTujuan,
+  preferGoal,
+  type Tujuan,
+} from '../../common/tujuan';
 import { Menu } from '../../generated/prisma/enums';
 import type { Prisma, ReadingText } from '../../generated/prisma/client';
 import { jakartaDay } from '../ai/ai-quota.service';
@@ -66,6 +73,7 @@ const toDto = (t: ReadingText) =>
     createdBy: t.createdBy,
     publishedAt: t.publishedAt,
     day: t.day ? t.day.toISOString().slice(0, 10) : null,
+    goal: isTujuan(t.goal) ? t.goal : null,
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
   });
@@ -130,10 +138,11 @@ export class ReadingService implements OnApplicationBootstrap, OnModuleDestroy {
     clearInterval(this.timer);
   }
 
-  // Learner: published texts of one level the token may open.
+  // Learner: published texts of one level the token may open, for their goal.
   async listPublished(
     access: AccessContext,
     level: LevelWire,
+    goal: Tujuan = 'harian',
   ): Promise<ReadingTextDto[]> {
     assertReading(access);
     await assertLevelOpen(this.prisma, access, level);
@@ -141,11 +150,14 @@ export class ReadingService implements OnApplicationBootstrap, OnModuleDestroy {
       where: {
         level: LEVEL_WIRE[level],
         status: 'PUBLISHED',
-        ...weeklyOrRecent(),
+        AND: [weeklyOrRecent(), forGoal(goal)],
       },
       orderBy: [{ week: 'asc' }, { slot: 'asc' }, { publishedAt: 'asc' }],
     });
-    return texts.map(toDto);
+    return preferGoal(
+      texts,
+      (t) => `${t.week}|${t.slot}|${t.day?.toISOString() ?? ''}`,
+    ).map(toDto);
   }
 
   async adminList(q: AdminListQueryDto): Promise<ReadingTextDto[]> {
@@ -179,6 +191,7 @@ export class ReadingService implements OnApplicationBootstrap, OnModuleDestroy {
             slot: dto.slot,
             words,
             tense: dto.tense,
+            goal: dto.goal,
           }),
           [{ role: 'user', parts: [{ text: 'Write the text now.' }] }],
           GENERATE_SCHEMA,
@@ -202,6 +215,7 @@ export class ReadingService implements OnApplicationBootstrap, OnModuleDestroy {
         level: LEVEL_WIRE[dto.level],
         week: dto.week,
         slot: dto.slot,
+        goal: dto.goal ?? null,
         status: 'DRAFT',
         createdBy: by,
         ...contentData(parsed.content, parsed.warnings),
@@ -210,64 +224,70 @@ export class ReadingService implements OnApplicationBootstrap, OnModuleDestroy {
     return toDto(text);
   }
 
-  // Bacaan harian: one published text per level for today (WIB), any topic.
+  // Bacaan harian: one published text per level and goal for today (WIB).
   // Published without review, as asked; admins can still hide or delete it.
   async generateDaily(): Promise<void> {
     if (!(await this.gemini.hasGemini())) return this.noKey();
     const day = jakartaDay();
-    for (const level of LEVEL_WIRE_VALUES) {
-      const has = await this.prisma.readingText.findFirst({
-        where: { level: LEVEL_WIRE[level], day },
-        select: { id: true },
-      });
-      if (has) continue;
-      const recent = await this.prisma.readingText.findMany({
-        where: { level: LEVEL_WIRE[level], day: { not: null } },
-        orderBy: { day: 'desc' },
-        take: 14,
-        select: { title: true },
-      });
-      const ask = async () => {
-        const parsed = parseGenerated(
-          await this.gemini.generate(
-            dailyInstruction(
-              level,
-              recent.map((r) => r.title),
-            ),
-            [{ role: 'user', parts: [{ text: 'Write the text now.' }] }],
-            GENERATE_SCHEMA,
-            { maxOutputTokens: 8192, timeoutMs: 90_000, geminiOnly: true },
+    for (const level of LEVEL_WIRE_VALUES)
+      for (const goal of TUJUAN) await this.daily(level, goal, day);
+  }
+
+  // One level and goal; skipped when today's text is there.
+  private async daily(level: LevelWire, goal: Tujuan, day: Date) {
+    const has = await this.prisma.readingText.findFirst({
+      where: { level: LEVEL_WIRE[level], goal, day },
+      select: { id: true },
+    });
+    if (has) return;
+    const recent = await this.prisma.readingText.findMany({
+      where: { level: LEVEL_WIRE[level], goal, day: { not: null } },
+      orderBy: { day: 'desc' },
+      take: 14,
+      select: { title: true },
+    });
+    const ask = async () => {
+      const parsed = parseGenerated(
+        await this.gemini.generate(
+          dailyInstruction(
+            level,
+            recent.map((r) => r.title),
+            goal,
           ),
-          'A',
-          [],
-        );
-        // Length and vocabulary don't matter here; an unanswerable question does.
-        if (parsed.warnings.some((w) => w.code === 'find_word_not_in_text'))
-          throw new Error('find_word not in text');
-        return parsed.content;
-      };
-      try {
-        const content = await ask().catch((err: unknown) => {
-          if (err instanceof HttpException) throw err;
-          return ask();
-        });
-        await this.prisma.readingText.create({
-          data: {
-            level: LEVEL_WIRE[level],
-            week: 0,
-            slot: 'A',
-            day,
-            status: 'PUBLISHED',
-            publishedAt: new Date(),
-            createdBy: 'Otomatis',
-            ...contentData(content, []),
-          },
-        });
-      } catch (err) {
-        // Another process made it first (unique level + day): nothing to do.
-        if ((err as { code?: unknown } | null)?.code === 'P2002') continue;
-        this.logger.warn(`Bacaan harian ${level}: ${String(err)}`);
-      }
+          [{ role: 'user', parts: [{ text: 'Write the text now.' }] }],
+          GENERATE_SCHEMA,
+          { maxOutputTokens: 8192, timeoutMs: 90_000, geminiOnly: true },
+        ),
+        'A',
+        [],
+      );
+      // Length and vocabulary don't matter here; an unanswerable question does.
+      if (parsed.warnings.some((w) => w.code === 'find_word_not_in_text'))
+        throw new Error('find_word not in text');
+      return parsed.content;
+    };
+    try {
+      const content = await ask().catch((err: unknown) => {
+        if (err instanceof HttpException) throw err;
+        return ask();
+      });
+      await this.prisma.readingText.create({
+        data: {
+          level: LEVEL_WIRE[level],
+          week: 0,
+          slot: 'A',
+          day,
+          goal,
+          status: 'PUBLISHED',
+          publishedAt: new Date(),
+          createdBy: 'Otomatis',
+          ...contentData(content, []),
+        },
+      });
+    } catch (err) {
+      // Another process made it first (unique level + day): nothing to do.
+      if ((err as { code?: unknown } | null)?.code === 'P2002') return;
+      this.logger.warn(`Bacaan harian ${level} ${goal}: ${String(err)}`);
     }
   }
 
@@ -326,6 +346,7 @@ export class ReadingService implements OnApplicationBootstrap, OnModuleDestroy {
           slot: cur.slot,
           // Daily texts share week 0: only the same day competes.
           day: cur.day,
+          goal: cur.goal,
           status: 'PUBLISHED',
           id: { not: id },
         },

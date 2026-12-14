@@ -1,4 +1,5 @@
 import type { LevelWire } from '../../common/token/access-enums';
+import { TUJUAN_TOPIK, type Tujuan } from '../../common/tujuan';
 import { LEVEL_TEXT } from '../roleplay/roleplay.prompts';
 
 export const MIN_WORDS = 40;
@@ -15,6 +16,8 @@ export interface GenerateContext {
   // Vocabulary of that week (from the frontend's bundled course content).
   words: string[];
   tense?: { name: string; use?: string };
+  // Tujuan belajar the item is for; none = every goal.
+  goal?: Tujuan;
 }
 
 // Spec: use the week's vocabulary and tense focus; every other word must be
@@ -30,7 +33,7 @@ Write ONE ${
     c.type === 'dialog'
       ? 'short, natural dialogue between two people, speaker "A" and speaker "B", taking turns'
       : 'monologue: a public announcement or a voice message, all lines by speaker "A"'
-  } from everyday life or work.
+  } ${c.goal ? `about ${TUJUAN_TOPIK[c.goal]}` : 'from everyday life or work'}.
 - ${MIN_WORDS + 20}–${MAX_WORDS - 20} words in total across all lines (never under ${MIN_WORDS} or over ${MAX_WORDS}).
 - Apart from the week's vocabulary, only common words for this level. Short sentences. No slang that is hard to hear.
 - It is spoken aloud by a text-to-speech voice: write numbers, times and prices so they read naturally, no emojis, no stage directions.
@@ -48,11 +51,12 @@ export const dailyInstruction = (
   level: LevelWire,
   type: ListeningTypeWire,
   recent: string[],
+  goal: Tujuan,
 ): string =>
   `You write listening-comprehension material for Indonesian learners of English.
 
 Level: ${LEVEL_TEXT[level]}.
-Topic: free, from everyday life, travel, work, shopping, health, hobbies or the news.${recent.length ? ` Pick a topic different from these recent items: ${recent.join('; ')}.` : ''}
+Topic: ${TUJUAN_TOPIK[goal]}.${recent.length ? ` Pick a topic different from these recent items: ${recent.join('; ')}.` : ''}
 
 Write ONE ${
     type === 'dialog'

@@ -127,18 +127,36 @@ describe('ListeningService', () => {
   describe('learner list', () => {
     it('returns only published items of an allowed level', async () => {
       const { service, prisma } = setup();
-      const items = await service.listPublished(access(), 'pre');
+      const items = await service.listPublished(access(), 'pre', 'kerja');
       expect(prisma.listeningItem.findMany.mock.calls[0][0].where).toEqual({
         level: 'PRE',
         status: 'PUBLISHED',
-        // Weekly items always; daily ones of the last 7 WIB days.
-        ...weeklyOrRecent(),
+        AND: [
+          // Weekly items always; daily ones of the last 7 WIB days.
+          weeklyOrRecent(),
+          // For every goal, or for the learner's.
+          { OR: [{ goal: null }, { goal: 'kerja' }] },
+        ],
       });
       expect(items[0]).toMatchObject({
         level: 'pre',
         status: 'published',
         type: 'dialog',
       });
+    });
+
+    it('a daily item for the goal replaces the one for every goal; weekly ones all stay', async () => {
+      const { service, prisma } = setup();
+      const day = new Date('2026-12-14');
+      prisma.listeningItem.findMany.mockResolvedValue([
+        row({ id: 'w1', goal: null }),
+        row({ id: 'w2', goal: 'kerja' }),
+        row({ id: 'd-all', week: 0, day, goal: null }),
+        row({ id: 'd-kerja', week: 0, day, goal: 'kerja' }),
+        row({ id: 'm-all', week: 0, day, goal: null, type: 'MONOLOG' }),
+      ]);
+      const items = await service.listPublished(access(), 'pre', 'kerja');
+      expect(items.map((i) => i.id)).toEqual(['w1', 'w2', 'd-kerja', 'm-all']);
     });
 
     it('refuses tokens without the menu or the level', async () => {
@@ -281,24 +299,25 @@ describe('ListeningService › Menyimak harian', () => {
     warn.mockRestore();
   });
 
-  it('publishes a dialog and a monolog per level for today, any topic', async () => {
+  it('publishes a dialog and a monolog per level and goal for today', async () => {
     const { service, prisma, gemini } = setup();
     byType(gemini);
     prisma.listeningItem.findMany.mockResolvedValue([{ title: 'Old one' }]);
     await service.generateDaily();
     const data = made(prisma);
-    expect(data.map((d) => `${d.level as string} ${d.type as string}`)).toEqual(
-      [
-        'BEGINNER DIALOG',
-        'BEGINNER MONOLOG',
-        'PRE DIALOG',
-        'PRE MONOLOG',
-        'INTER DIALOG',
-        'INTER MONOLOG',
-        'UPPER DIALOG',
-        'UPPER MONOLOG',
-      ],
-    );
+    expect(data).toHaveLength(24);
+    expect(
+      data
+        .slice(0, 4)
+        .map(
+          (d) => `${d.level as string} ${d.goal as string} ${d.type as string}`,
+        ),
+    ).toEqual([
+      'BEGINNER harian DIALOG',
+      'BEGINNER harian MONOLOG',
+      'BEGINNER kerja DIALOG',
+      'BEGINNER kerja MONOLOG',
+    ]);
     expect(data[0]).toMatchObject({
       week: 0,
       day: jakartaDay(),
@@ -306,7 +325,7 @@ describe('ListeningService › Menyimak harian', () => {
       createdBy: 'Otomatis',
     });
     const prompt = (gemini.generate.mock.calls[0] as unknown as [string])[0];
-    expect(prompt).toContain('Topic: free');
+    expect(prompt).toContain('Topic: everyday life');
     expect(prompt).toContain('Old one');
     expect(prompt).not.toContain('vocabulary to use');
   });
@@ -317,17 +336,19 @@ describe('ListeningService › Menyimak harian', () => {
       replies: [good('monolog'), good('dialog')],
     });
     prisma.listeningItem.findFirst.mockImplementation(((a: {
-      where: { level: string; type: string };
+      where: { level: string; goal: string; type: string };
     }) =>
       Promise.resolve(
-        a.where.level === 'PRE' && a.where.type === 'DIALOG'
+        a.where.level === 'PRE' &&
+          a.where.goal === 'harian' &&
+          a.where.type === 'DIALOG'
           ? null
           : { id: 'x' },
       )) as never);
     await service.generateDaily();
     expect(gemini.generate).toHaveBeenCalledTimes(2);
     expect(made(prisma)).toEqual([
-      expect.objectContaining({ level: 'PRE', type: 'DIALOG' }),
+      expect.objectContaining({ level: 'PRE', goal: 'harian', type: 'DIALOG' }),
     ]);
   });
 
@@ -346,7 +367,7 @@ describe('ListeningService › Menyimak harian', () => {
       },
     );
     await expect(service.generateDaily()).resolves.toBeUndefined();
-    // BEGINNER dialog: no key; BEGINNER monolog: lost the race; 6 made.
-    expect(prisma.listeningItem.create).toHaveBeenCalledTimes(7);
+    // BEGINNER harian dialog: no key; its monolog: lost the race; 22 made.
+    expect(prisma.listeningItem.create).toHaveBeenCalledTimes(23);
   });
 });

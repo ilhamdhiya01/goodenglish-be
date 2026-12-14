@@ -1,4 +1,5 @@
 import type { LevelWire } from '../../common/token/access-enums';
+import { TUJUAN_TOPIK, type Tujuan } from '../../common/tujuan';
 import { LEVEL_TEXT } from '../roleplay/roleplay.prompts';
 
 export type SlotWire = 'A' | 'B';
@@ -17,6 +18,8 @@ export interface GenerateContext {
   // The week's Kosakata (from the frontend's bundled course content).
   words: string[];
   tense?: { name: string; use?: string };
+  // Tujuan belajar the text is for; none = every goal.
+  goal?: Tujuan;
 }
 
 // Spec: ≥ 8 words of the week's Kosakata, the week's tense focus, the rest
@@ -42,7 +45,7 @@ ${c.tense ? `Grammar focus of the week: ${c.tense.name}${c.tense.use ? ` (${c.te
 LENGTH: the English text must have ${min}–${max} words. Write exactly ${shape.paragraphs} paragraphs of about ${shape.words} words each (3–5 sentences per paragraph). Texts shorter than ${min} words are rejected.
 - Use at least ${MIN_TARGET_WORDS} different words or phrases from the week's vocabulary, naturally, in their normal forms (inflections are fine). List exactly the ones you used in "target_words_used", spelled as in the vocabulary list.
 - About 95% of the words must already be familiar at this level: apart from the week's vocabulary, only common words. Short, clear sentences. The English must be correct and natural; never force a word in.
-- A topic close to everyday life in Indonesia: work, shopping, family, travel, social media, school, food. Use Indonesian names and places where it fits.
+- ${c.goal ? `The learner learns English for this: the topic is about ${TUJUAN_TOPIK[c.goal]}.` : 'A topic close to everyday life in Indonesia: work, shopping, family, travel, social media, school, food.'} Use Indonesian names and places where it fits.
 - "paragraphs": each item has "en" (the English paragraph) and "id" (a natural Indonesian translation of that paragraph).
 - "glossary": words in the text that are NOT in the week's vocabulary and may be hard at this level (at most 10), each with "meaning_id" (short Indonesian meaning in this context).
 - "mcq": exactly 3 comprehension questions in simple English, each with 4 different "options", "answer_index" (0-based) and "explanation_id" (Indonesian, quoting the text).
@@ -53,11 +56,15 @@ LENGTH: the English text must have ${min}–${max} words. Write exactly ${shape.
 
 // Bacaan harian: made by the server each day, any topic, no week vocabulary.
 // Length is a guide only (no warnings); recent titles keep topics from repeating.
-export const dailyInstruction = (level: LevelWire, recent: string[]): string =>
+export const dailyInstruction = (
+  level: LevelWire,
+  recent: string[],
+  goal: Tujuan,
+): string =>
   `You write a short graded reading text for Indonesian learners of English.
 
 Level: ${LEVEL_TEXT[level]}.
-Topic: free, something interesting from everyday life, the world, science, culture, work or people.${recent.length ? ` Pick a topic different from these recent texts: ${recent.join('; ')}.` : ''}
+Topic: something interesting about ${TUJUAN_TOPIK[goal]}.${recent.length ? ` Pick a topic different from these recent texts: ${recent.join('; ')}.` : ''}
 
 - About 150–250 words in 4–6 paragraphs, 3–5 sentences each.
 - Words and sentences suited to the level; the English must be correct and natural.
