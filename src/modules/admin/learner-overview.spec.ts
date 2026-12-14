@@ -28,7 +28,7 @@ describe('learner overview', () => {
     const r = learnerRow(
       {
         LEVEL: 'inter',
-        PLAN: { days: { [WED - 1]: full } },
+        PLAN: { days: { [WED - 1]: full }, tujuan: 'kerja' },
         ACTIVITY: {
           days: {
             [WED]: { m: { vocab: 600, review: 300 }, r: 10, g: 8, l: 5 },
@@ -49,10 +49,12 @@ describe('learner overview', () => {
       retention: 50, // (8 + 2) / (10 + 10)
       reviews28d: 20,
       level: 'inter',
+      tujuan: 'kerja',
     });
   });
 
   it('copes with missing or broken docs', () => {
+    expect(learnerRow({ PLAN: { tujuan: 'ujian' } }, WED).tujuan).toBeNull(); // unknown goal id
     expect(learnerRow({ ACTIVITY: 'x', PLAN: [], LEVEL: 3 }, WED)).toEqual({
       lastActivityDay: null,
       streak: 0,
@@ -61,6 +63,7 @@ describe('learner overview', () => {
       retention: null,
       reviews28d: 0,
       level: null,
+      tujuan: null,
     });
   });
 });

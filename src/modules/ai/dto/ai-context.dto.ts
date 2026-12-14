@@ -11,6 +11,7 @@ import {
   LEVEL_WIRE_VALUES,
   type LevelWire,
 } from '../../../common/token/access-enums';
+import { TUJUAN, type Tujuan } from '../../../common/tujuan';
 
 // What the learner is looking at when they ask. Sent by the frontend (the
 // backend doesn't hold the bundled vocabulary), so every field is optional
@@ -31,6 +32,11 @@ export class AiContextDto {
   @Min(1)
   @Max(52)
   week?: number;
+
+  // Tujuan belajar: examples and scenes follow it.
+  @IsOptional()
+  @IsIn(TUJUAN)
+  tujuan?: Tujuan;
 
   // The word card the question came from, if any.
   @IsOptional()

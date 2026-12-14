@@ -442,6 +442,7 @@ export class AdminTokensService {
         levels: levelsToWire(t.levels),
         menus: menusToWire(t.menus),
         level: row.level,
+        tujuan: row.tujuan,
         lastActiveAt,
         lastOpenedAt: t.lastUsedAt,
         streak: row.streak,
