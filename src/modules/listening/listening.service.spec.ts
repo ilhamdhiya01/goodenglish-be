@@ -207,6 +207,28 @@ describe('ListeningService', () => {
       });
     });
 
+    it('saves who speaks and the line notes', async () => {
+      const speakers = {
+        A: { name: 'Rina', gender: 'f' },
+        B: { name: 'Dan', gender: 'm' },
+      };
+      const reply = JSON.parse(good()) as { lines: object[] };
+      reply.lines[0] = { ...reply.lines[0], note: 'hold up = menunda' };
+      const { service, prisma, gemini } = setup({
+        replies: [JSON.stringify({ ...reply, speakers })],
+      });
+      await service.generate(gen(), 'Admin');
+      const instr = (gemini.generate.mock.calls as unknown as string[][])[0][0];
+      expect(instr).toContain('one woman and one man');
+      expect(instr).toContain('did you, would you');
+      const data = prisma.listeningItem.create.mock.calls[0][0].data as {
+        speakers: unknown;
+        lines: { note?: string }[];
+      };
+      expect(data.speakers).toEqual(speakers);
+      expect(data.lines[0].note).toBe('hold up = menunda');
+    });
+
     it('keeps the good items when one fails, and reports the failures', async () => {
       const { service, prisma } = setup({
         replies: [good(), '{"title":"x"}', new Error('timeout')],
@@ -238,6 +260,10 @@ describe('ListeningService', () => {
         week: 4,
         wordCount: 60,
       });
+      // Editing keeps who made it; speakers are not added out of nothing.
+      expect(
+        prisma.listeningItem.update.mock.calls[0][0].data,
+      ).not.toHaveProperty('speakers');
       // Editing keeps who made it.
       expect(
         prisma.listeningItem.update.mock.calls[0][0].data,

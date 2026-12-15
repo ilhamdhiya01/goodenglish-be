@@ -20,6 +20,28 @@ export interface GenerateContext {
   goal?: Tujuan;
 }
 
+// The app works one item in steps: the gist, details, two phrases whose
+// words run together (found by the app from REDUCED below, kept in sync
+// with goodenglish-fe lib/helpers/audio-flow.helper.ts), a dictated line,
+// then the transcript with notes.
+const REDUCED =
+  "did you, would you, could you, don't you, want to, going to (+ verb), have to, has to, got to (= have to), let me, give me, kind of, out of, don't know, got you, meet you";
+
+const itemRules = (type: ListeningTypeWire): string =>
+  `- ${
+    type === 'dialog'
+      ? '"speakers": give speaker A and speaker B first names that fit the topic, one woman and one man, each with "name" and "gender" ("f" or "m"). Use the names in the lines only where natural.'
+      : '"speakers": only A. For a public announcement the name is "Pengumuman"; for a voice message, the first name of the person speaking. "gender" is "f" or "m".'
+  }
+- Learners practise hearing words that run together. Use at least two of these phrases naturally, each in a different line: ${REDUCED}. Write them in full (never "gonna", "wanna", "lemme").
+- For 1–3 lines, add "note": one useful phrase from that line and its Indonesian meaning, as "phrase = arti" (e.g. "hold something up = menghambat"). No note on the other lines.
+
+Then write exactly ${QUESTIONS} multiple-choice questions in Indonesian about what was SAID, answerable only by listening:
+- Question 1 is about the gist: what it is mainly about, or its purpose. Questions 2 and 3 are about details (times, places, reasons, what happens next).
+- "question" in simple Indonesian; exactly ${OPTIONS} short "options" in Indonesian (English only for names and numbers), one correct, the others plausible; "answer_index" is the 0-based index of the correct option.
+- "explanation_id": 1 short sentence in Indonesian saying why the answer is right, quoting the key English words from the audio.
+- "title": a short Indonesian title (max 8 words), e.g. "Rina dan Dan sebelum rapat pagi".`;
+
 // Spec: use the week's vocabulary and tense focus; every other word must be
 // common for the level. Output JSON exactly as the product spec.
 export const generateInstruction = (c: GenerateContext): string =>
@@ -40,10 +62,7 @@ Write ONE ${
 - The English must be correct and natural. Learners copy what they hear: never force a vocabulary word into a sentence where it doesn't fit (e.g. no "for three days ago"); skip it instead.
 - ${c.type === 'dialog' ? 'Each line is one turn of 1–2 sentences.' : 'Split the monologue into 3–6 lines of 1–2 sentences each.'}
 
-Then write exactly ${QUESTIONS} multiple-choice questions about what was SAID (details, purpose, what happens next), answerable only by listening:
-- "question" in simple English; exactly ${OPTIONS} "options", one correct, the others plausible; "answer_index" is the 0-based index of the correct option.
-- "explanation_id": 1 short sentence in Indonesian saying why the answer is right, quoting the key words from the audio.
-- "title": a short English title (max 6 words).`;
+${itemRules(c.type)}`;
 
 // Menyimak harian: made by the server each day, any topic, no week vocabulary.
 // Recent titles keep topics from repeating.
@@ -69,16 +88,30 @@ Write ONE ${
 - The English must be correct and natural: learners copy what they hear.
 - ${type === 'dialog' ? 'Each line is one turn of 1–2 sentences.' : 'Split the monologue into 3–6 lines of 1–2 sentences each.'}
 
-Then write exactly ${QUESTIONS} multiple-choice questions about what was SAID (details, purpose, what happens next), answerable only by listening:
-- "question" in simple English; exactly ${OPTIONS} "options", one correct, the others plausible; "answer_index" is the 0-based index of the correct option.
-- "explanation_id": 1 short sentence in Indonesian saying why the answer is right, quoting the key words from the audio.
-- "title": a short English title (max 6 words).`;
+${itemRules(type)}`;
+
+const SPEAKER_SCHEMA = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    gender: { type: 'string', enum: ['f', 'm'] },
+  },
+  required: ['name', 'gender'],
+} as const;
 
 export const GENERATE_SCHEMA = {
   type: 'object',
   properties: {
     title: { type: 'string' },
     type: { type: 'string', enum: ['dialog', 'monolog'] },
+    speakers: {
+      type: 'object',
+      properties: {
+        A: SPEAKER_SCHEMA,
+        B: SPEAKER_SCHEMA,
+      },
+      required: ['A'],
+    },
     lines: {
       type: 'array',
       items: {
@@ -86,6 +119,7 @@ export const GENERATE_SCHEMA = {
         properties: {
           speaker: { type: 'string', enum: ['A', 'B'] },
           text: { type: 'string' },
+          note: { type: 'string' },
         },
         required: ['speaker', 'text'],
       },
@@ -111,5 +145,5 @@ export const GENERATE_SCHEMA = {
       },
     },
   },
-  required: ['title', 'type', 'lines', 'questions'],
+  required: ['title', 'type', 'speakers', 'lines', 'questions'],
 } as const;

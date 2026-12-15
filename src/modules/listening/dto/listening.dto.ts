@@ -80,6 +80,11 @@ export class LineDto {
   @IsString()
   @MaxLength(600)
   text!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  note?: string;
 }
 
 export class QuestionDto {
@@ -167,13 +172,18 @@ export class ListeningItemDto {
   status!: StatusWire;
   type!: 'dialog' | 'monolog';
   title!: string;
-  lines!: { speaker: 'A' | 'B'; text: string }[];
+  lines!: { speaker: 'A' | 'B'; text: string; note?: string }[];
   questions!: {
     question: string;
     options: string[];
     answerIndex: number;
     explanationId: string;
   }[];
+  /** Who speaks (name, gender "f" | "m"); null on older items. */
+  speakers!: {
+    A: { name: string; gender: 'f' | 'm' };
+    B?: { name: string; gender: 'f' | 'm' };
+  } | null;
   wordCount!: number;
   createdBy!: string | null;
   publishedAt!: Date | null;

@@ -9,6 +9,19 @@ import {
 export interface ListeningLine {
   speaker: 'A' | 'B';
   text: string;
+  /** A phrase of the line and its Indonesian meaning ("hold up = menunda"). */
+  note?: string;
+}
+
+export interface ListeningSpeaker {
+  name: string;
+  gender: 'f' | 'm';
+}
+
+/** Who speaks: A always, B in a dialogue. */
+export interface ListeningSpeakers {
+  A: ListeningSpeaker;
+  B?: ListeningSpeaker;
 }
 
 export interface ListeningQuestion {
@@ -24,6 +37,8 @@ export interface ListeningContent {
   lines: ListeningLine[];
   questions: ListeningQuestion[];
   wordCount: number;
+  /** null on items made before speakers were asked for. */
+  speakers: ListeningSpeakers | null;
 }
 
 /** Why content was refused; also the API error code (listening_*). */
@@ -33,7 +48,8 @@ export class ListeningContentError extends Error {
       | 'listening_bad_title'
       | 'listening_bad_lines'
       | 'listening_word_count'
-      | 'listening_bad_questions',
+      | 'listening_bad_questions'
+      | 'listening_bad_speakers',
   ) {
     super(code);
   }
@@ -53,6 +69,30 @@ export const countWords = (lines: { text: string }[]) =>
     0,
   );
 
+const speaker = (v: unknown): ListeningSpeaker | null => {
+  const o = obj(v);
+  const name = str(o.name).slice(0, 40);
+  const gender = o.gender === 'f' || o.gender === 'm' ? o.gender : null;
+  return name && gender ? { name, gender } : null;
+};
+
+// Speakers are optional (older items have none), but when given they must
+// fit the type: A alone in a monologue; A and B in a dialogue, a woman and a
+// man, so the two voices sound different.
+const parseSpeakers = (
+  raw: unknown,
+  type: ListeningTypeWire,
+): ListeningSpeakers | null => {
+  if (raw == null) return null;
+  const o = obj(raw);
+  const A = speaker(o.A);
+  const B = type === 'dialog' ? speaker(o.B) : null;
+  if (!A || (type === 'dialog' && (!B || B.gender === A.gender))) {
+    throw new ListeningContentError('listening_bad_speakers');
+  }
+  return B ? { A, B } : { A };
+};
+
 // The rules every item must meet, whether Gemini wrote it or an admin
 // edited it: 40–120 words, speakers A/B (only A in a monologue, both in a
 // dialogue), exactly 3 questions with 4 distinct options, a valid answer
@@ -62,6 +102,7 @@ export const validateContent = (raw: {
   type?: unknown;
   lines?: unknown;
   questions?: unknown;
+  speakers?: unknown;
 }): ListeningContent => {
   const title = str(raw.title).slice(0, 160);
   if (!title) throw new ListeningContentError('listening_bad_title');
@@ -69,19 +110,23 @@ export const validateContent = (raw: {
 
   const lines = list(raw.lines)
     .map(obj)
-    .map((l): ListeningLine => ({
-      speaker: str(l.speaker).toUpperCase() === 'B' ? 'B' : 'A',
-      text: str(l.text).slice(0, 600),
-    }))
+    .map((l): ListeningLine => {
+      const note = str(l.note).slice(0, 160);
+      return {
+        speaker: str(l.speaker).toUpperCase() === 'B' ? 'B' : 'A',
+        text: str(l.text).slice(0, 600),
+        ...(note ? { note } : {}),
+      };
+    })
     .filter((l) => l.text);
   if (!lines.length || lines.length > 30) {
     throw new ListeningContentError('listening_bad_lines');
   }
-  const speakers = new Set(lines.map((l) => l.speaker));
-  if (type === 'monolog' && speakers.has('B')) {
+  const who = new Set(lines.map((l) => l.speaker));
+  if (type === 'monolog' && who.has('B')) {
     throw new ListeningContentError('listening_bad_lines');
   }
-  if (type === 'dialog' && speakers.size < 2) {
+  if (type === 'dialog' && who.size < 2) {
     throw new ListeningContentError('listening_bad_lines');
   }
   const wordCount = countWords(lines);
@@ -115,7 +160,8 @@ export const validateContent = (raw: {
         q.answerIndex < OPTIONS,
     );
   if (!ok) throw new ListeningContentError('listening_bad_questions');
-  return { title, type, lines, questions, wordCount };
+  const speakers = parseSpeakers(raw.speakers, type);
+  return { title, type, lines, questions, wordCount, speakers };
 };
 
 /** Gemini's reply → content; throws on anything unusable (→ 502). */
