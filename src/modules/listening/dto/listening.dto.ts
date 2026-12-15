@@ -16,6 +16,7 @@ import {
   LEVEL_WIRE_VALUES,
   type LevelWire,
 } from '../../../common/token/access-enums';
+import { TUJUAN, type Tujuan } from '../../../common/tujuan';
 
 export const GENERATE_TYPES = ['dialog', 'monolog', 'mixed'] as const;
 export type GenerateType = (typeof GENERATE_TYPES)[number];
@@ -65,6 +66,11 @@ export class GenerateListeningDto {
   @ValidateNested()
   @Type(() => TenseDto)
   tense?: TenseDto;
+
+  // Tujuan belajar it is for; left out = every goal.
+  @IsOptional()
+  @IsIn(TUJUAN)
+  goal?: Tujuan;
 }
 
 export class LineDto {
@@ -147,6 +153,11 @@ export class AdminListQueryDto {
 export class LearnerListQueryDto {
   @IsIn(LEVEL_WIRE_VALUES)
   level!: LevelWire;
+
+  // The learner's goal (Sehari-hari when left out).
+  @IsOptional()
+  @IsIn(TUJUAN)
+  goal?: Tujuan;
 }
 
 export class ListeningItemDto {
@@ -168,6 +179,8 @@ export class ListeningItemDto {
   publishedAt!: Date | null;
   /** Menyimak harian: its WIB day (YYYY-MM-DD); null for weekly items. */
   day!: string | null;
+  /** Tujuan belajar it is for; null = every goal. */
+  goal!: Tujuan | null;
   createdAt!: Date;
   updatedAt!: Date;
 

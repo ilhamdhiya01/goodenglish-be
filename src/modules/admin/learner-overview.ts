@@ -3,6 +3,8 @@
 // as the app's Progres page (goodenglish-fe progress-report / activity
 // helpers); days are UTC epoch days, as the app's today().
 
+import { isTujuan, type Tujuan } from '../../common/tujuan';
+
 const DAY_MS = 86_400_000;
 
 type Obj = Record<string, unknown>;
@@ -63,6 +65,8 @@ export interface LearnerRow {
   retention: number | null;
   reviews28d: number;
   level: string | null;
+  /** Tujuan belajar (plan.tujuan); null = not picked (the app uses harian). */
+  tujuan: Tujuan | null;
 }
 
 export const learnerRow = (
@@ -109,5 +113,8 @@ export const learnerRow = (
     retention: reviews ? Math.round((good / reviews) * 100) : null,
     reviews28d: reviews,
     level: typeof level === 'string' && level ? level : null,
+    tujuan: isTujuan(obj(docs.PLAN).tujuan)
+      ? (obj(docs.PLAN).tujuan as Tujuan)
+      : null,
   };
 };

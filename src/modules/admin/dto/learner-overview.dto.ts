@@ -7,6 +7,8 @@ export class LearnerOverviewDto {
   menus!: string[];
   /** Active level in the app (progress doc LEVEL), if set. */
   level!: string | null;
+  /** Tujuan belajar (plan.tujuan); null = not picked yet (app: harian). */
+  tujuan!: string | null;
   /** Last day with recorded learning (activity log), end of that day. */
   lastActiveAt!: Date | null;
   /** Last time the app was opened (any request with the session). */

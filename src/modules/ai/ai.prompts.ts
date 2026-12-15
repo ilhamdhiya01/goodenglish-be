@@ -1,3 +1,4 @@
+import { TUJUAN_LABEL } from '../../common/tujuan';
 import { AiContextDto } from './dto/ai-context.dto';
 import { CHECK_INSTRUCTION, CHECK_MARKER } from './check-block';
 
@@ -39,6 +40,10 @@ export const contextBlock = (ctx?: AiContextDto): string => {
   const lines: string[] = [];
   if (ctx.level) lines.push(`Level pelajar: ${LEVEL_NAMES[ctx.level]}`);
   if (ctx.week) lines.push(`Minggu belajar: ${ctx.week}`);
+  if (ctx.tujuan)
+    lines.push(
+      `Tujuan belajar: ${TUJUAN_LABEL[ctx.tujuan]}. Kalau memberi contoh kalimat atau situasi, ambil dari tujuan ini.`,
+    );
   if (ctx.page)
     lines.push(`Halaman yang dibuka: ${PAGE_NAMES[ctx.page] ?? ctx.page}`);
   // Learners point at the open card ("kata ini sama someone?") instead of

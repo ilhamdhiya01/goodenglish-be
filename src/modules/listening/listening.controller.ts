@@ -18,6 +18,6 @@ export class ListeningController {
     @CurrentAccess() access: AccessContext,
     @Query() q: LearnerListQueryDto,
   ): Promise<ListeningItemDto[]> {
-    return this.listening.listPublished(access, q.level);
+    return this.listening.listPublished(access, q.level, q.goal);
   }
 }

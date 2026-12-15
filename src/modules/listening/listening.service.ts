@@ -18,6 +18,13 @@ import {
   type LevelWire,
 } from '../../common/token/access-enums';
 import type { AccessContext } from '../../common/types/access-context';
+import {
+  TUJUAN,
+  forGoal,
+  isTujuan,
+  preferGoal,
+  type Tujuan,
+} from '../../common/tujuan';
 import { Menu } from '../../generated/prisma/enums';
 import type { ListeningItem, Prisma } from '../../generated/prisma/client';
 import { jakartaDay } from '../ai/ai-quota.service';
@@ -65,6 +72,7 @@ const toDto = (i: ListeningItem) =>
     createdBy: i.createdBy,
     publishedAt: i.publishedAt,
     day: i.day ? i.day.toISOString().slice(0, 10) : null,
+    goal: isTujuan(i.goal) ? i.goal : null,
     createdAt: i.createdAt,
     updatedAt: i.updatedAt,
   });
@@ -112,15 +120,24 @@ export class ListeningService
   async listPublished(
     access: AccessContext,
     level: LevelWire,
+    goal: Tujuan = 'harian',
   ): Promise<ListeningItemDto[]> {
     assertListening(access);
     await assertLevelOpen(this.prisma, access, level);
     const lvl = LEVEL_WIRE[level];
     const items = await this.prisma.listeningItem.findMany({
-      where: { level: lvl, status: 'PUBLISHED', ...weeklyOrRecent() },
+      where: {
+        level: lvl,
+        status: 'PUBLISHED',
+        AND: [weeklyOrRecent(), forGoal(goal)],
+      },
       orderBy: [{ week: 'asc' }, { publishedAt: 'asc' }],
     });
-    return items.map(toDto);
+    // An item for the goal replaces the ones for every goal of the same day
+    // (daily) or week (weekly), and type, as Bacaan does per slot.
+    return preferGoal(items, (i) =>
+      i.day ? `${i.day.toISOString()}|${i.type}` : `w${i.week}|${i.type}`,
+    ).map(toDto);
   }
 
   async adminList(q: AdminListQueryDto): Promise<ListeningItemDto[]> {
@@ -164,6 +181,7 @@ export class ListeningService
             type,
             words: dto.words.map((w) => w.trim()).filter(Boolean),
             tense: dto.tense,
+            goal: dto.goal,
           }),
           [{ role: 'user', parts: [{ text: 'Write the item now.' }] }],
           GENERATE_SCHEMA,
@@ -186,6 +204,7 @@ export class ListeningService
           data: {
             level: LEVEL_WIRE[dto.level],
             week: dto.week,
+            goal: dto.goal ?? null,
             status: 'DRAFT',
             createdBy: by,
             ...contentData(r.value),
@@ -204,59 +223,67 @@ export class ListeningService
   async generateDaily(): Promise<void> {
     if (!(await this.gemini.hasGemini())) return this.noKey();
     const day = jakartaDay();
-    for (const level of LEVEL_WIRE_VALUES) {
-      for (const type of ['dialog', 'monolog'] as const) {
-        const dbType = type === 'dialog' ? 'DIALOG' : 'MONOLOG';
-        const has = await this.prisma.listeningItem.findFirst({
-          where: { level: LEVEL_WIRE[level], day, type: dbType },
-          select: { id: true },
-        });
-        if (has) continue;
-        const recent = await this.prisma.listeningItem.findMany({
-          where: { level: LEVEL_WIRE[level], day: { not: null } },
-          orderBy: { day: 'desc' },
-          take: 14,
-          select: { title: true },
-        });
-        const ask = async () => {
-          const content = parseGenerated(
-            await this.gemini.generate(
-              dailyInstruction(
-                level,
-                type,
-                recent.map((r) => r.title),
-              ),
-              [{ role: 'user', parts: [{ text: 'Write the item now.' }] }],
-              GENERATE_SCHEMA,
-              { geminiOnly: true },
+    for (const level of LEVEL_WIRE_VALUES)
+      for (const goal of TUJUAN) await this.daily(level, goal, day);
+  }
+
+  // One level and goal, a dialog and a monolog; each skipped when there.
+  private async daily(level: LevelWire, goal: Tujuan, day: Date) {
+    for (const type of ['dialog', 'monolog'] as const) {
+      const dbType = type === 'dialog' ? 'DIALOG' : 'MONOLOG';
+      const has = await this.prisma.listeningItem.findFirst({
+        where: { level: LEVEL_WIRE[level], goal, day, type: dbType },
+        select: { id: true },
+      });
+      if (has) continue;
+      const recent = await this.prisma.listeningItem.findMany({
+        where: { level: LEVEL_WIRE[level], goal, day: { not: null } },
+        orderBy: { day: 'desc' },
+        take: 14,
+        select: { title: true },
+      });
+      const ask = async () => {
+        const content = parseGenerated(
+          await this.gemini.generate(
+            dailyInstruction(
+              level,
+              type,
+              recent.map((r) => r.title),
+              goal,
             ),
-            type,
-          );
-          // The day's slot is per type: the other one would never be filled.
-          if (content.type !== type) throw new Error(`got a ${content.type}`);
-          return content;
-        };
-        try {
-          const content = await ask().catch((err: unknown) => {
-            if (err instanceof HttpException) throw err;
-            return ask();
-          });
-          await this.prisma.listeningItem.create({
-            data: {
-              level: LEVEL_WIRE[level],
-              week: 0,
-              day,
-              status: 'PUBLISHED',
-              publishedAt: new Date(),
-              createdBy: 'Otomatis',
-              ...contentData(content),
-            },
-          });
-        } catch (err) {
-          // Another process made it first (unique level + day + type).
-          if ((err as { code?: unknown } | null)?.code === 'P2002') continue;
-          this.logger.warn(`Menyimak harian ${level} ${type}: ${String(err)}`);
-        }
+            [{ role: 'user', parts: [{ text: 'Write the item now.' }] }],
+            GENERATE_SCHEMA,
+            { geminiOnly: true },
+          ),
+          type,
+        );
+        // The day's slot is per type: the other one would never be filled.
+        if (content.type !== type) throw new Error(`got a ${content.type}`);
+        return content;
+      };
+      try {
+        const content = await ask().catch((err: unknown) => {
+          if (err instanceof HttpException) throw err;
+          return ask();
+        });
+        await this.prisma.listeningItem.create({
+          data: {
+            level: LEVEL_WIRE[level],
+            week: 0,
+            day,
+            goal,
+            status: 'PUBLISHED',
+            publishedAt: new Date(),
+            createdBy: 'Otomatis',
+            ...contentData(content),
+          },
+        });
+      } catch (err) {
+        // Another process made it first (unique level + day + type).
+        if ((err as { code?: unknown } | null)?.code === 'P2002') continue;
+        this.logger.warn(
+          `Menyimak harian ${level} ${goal} ${type}: ${String(err)}`,
+        );
       }
     }
   }

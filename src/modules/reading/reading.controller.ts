@@ -35,7 +35,7 @@ export class ReadingController {
     @CurrentAccess() access: AccessContext,
     @Query() q: LearnerListQueryDto,
   ): Promise<ReadingTextDto[]> {
-    return this.reading.listPublished(access, q.level);
+    return this.reading.listPublished(access, q.level, q.goal);
   }
 
   @Post('lookup')
