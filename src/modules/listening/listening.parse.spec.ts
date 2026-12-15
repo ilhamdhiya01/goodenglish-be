@@ -162,3 +162,55 @@ describe('parseGenerated / countWords', () => {
     ).toBe(10);
   });
 });
+
+describe('speakers and notes', () => {
+  const pair = {
+    A: { name: 'Rina', gender: 'f' },
+    B: { name: 'Dan', gender: 'm' },
+  };
+
+  it('keeps a woman and a man in a dialogue', () => {
+    expect(validateContent(base({ speakers: pair })).speakers).toEqual(pair);
+  });
+
+  it('is null when not given (older items)', () => {
+    expect(validateContent(base()).speakers).toBeNull();
+  });
+
+  it('refuses two speakers of the same gender, or B missing', () => {
+    const same = { ...pair, B: { name: 'Maya', gender: 'f' } };
+    expect(code(() => validateContent(base({ speakers: same })))).toBe(
+      'listening_bad_speakers',
+    );
+    expect(code(() => validateContent(base({ speakers: { A: pair.A } })))).toBe(
+      'listening_bad_speakers',
+    );
+  });
+
+  it('keeps only A in a monologue', () => {
+    const c = validateContent(
+      base({
+        type: 'monolog',
+        lines: [
+          { speaker: 'A', text: words(30) },
+          { speaker: 'A', text: words(30) },
+        ],
+        speakers: { ...pair, A: { name: 'Pengumuman', gender: 'f' } },
+      }),
+    );
+    expect(c.speakers).toEqual({ A: { name: 'Pengumuman', gender: 'f' } });
+  });
+
+  it('keeps a trimmed note and leaves no empty one', () => {
+    const c = validateContent(
+      base({
+        lines: [
+          { speaker: 'A', text: words(30), note: '  hold up =  menunda ' },
+          { speaker: 'B', text: words(30), note: '' },
+        ],
+      }),
+    );
+    expect(c.lines[0].note).toBe('hold up = menunda');
+    expect(c.lines[1]).not.toHaveProperty('note');
+  });
+});

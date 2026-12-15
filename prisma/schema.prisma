@@ -278,8 +278,12 @@ model ListeningItem {
   status      ListeningStatus @default(DRAFT)
   type        ListeningType
   title       String          @db.VarChar(160)
-  // [{ speaker: "A" | "B", text }]
+  // [{ speaker: "A" | "B", text, note? }] — note: a phrase and its
+  // Indonesian meaning, shown under the line in the transcript
   lines       Json
+  // { A: { name, gender: "f" | "m" }, B?: {...} }: who speaks, so the app
+  // picks a matching voice and face; null on items made before it
+  speakers    Json?
   // [{ question, options: string[4], answerIndex, explanationId }]
   questions   Json
   wordCount   Int

@@ -68,6 +68,7 @@ const toDto = (i: ListeningItem) =>
     title: i.title,
     lines: i.lines as unknown as ListeningItemDto['lines'],
     questions: i.questions as unknown as ListeningItemDto['questions'],
+    speakers: (i.speakers ?? null) as unknown as ListeningItemDto['speakers'],
     wordCount: i.wordCount,
     createdBy: i.createdBy,
     publishedAt: i.publishedAt,
@@ -83,6 +84,10 @@ const contentData = (c: ListeningContent) => ({
   lines: c.lines as unknown as Prisma.InputJsonValue,
   questions: c.questions as unknown as Prisma.InputJsonValue,
   wordCount: c.wordCount,
+  // Older items have none; editing never adds or drops them.
+  ...(c.speakers
+    ? { speakers: c.speakers as unknown as Prisma.InputJsonValue }
+    : {}),
 });
 
 // "Menyimak › Dengar & jawab" question bank. Admins generate drafts with
@@ -304,6 +309,7 @@ export class ListeningService
           answer_index: q.answerIndex,
           explanation_id: q.explanationId,
         })),
+        speakers: current.speakers,
       });
     } catch (err) {
       if (err instanceof ListeningContentError) {
