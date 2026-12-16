@@ -290,8 +290,8 @@ model ListeningItem {
   // Label of the admin token that generated or last saved it.
   createdBy   String?         @db.VarChar(100)
   publishedAt DateTime?
-  // Menyimak harian (WIB day, made by the server, week 0); null = weekly item
-  day         DateTime?       @db.Date
+  // WIB day it was made for (by the server; week is always 0)
+  day         DateTime        @db.Date
   // Tujuan belajar it is for (common/tujuan.ts); null = every goal
   goal        String?         @db.VarChar(20)
   createdAt   DateTime        @default(now())
@@ -338,8 +338,8 @@ model ReadingText {
   warnings        Json          @default("[]")
   createdBy       String?       @db.VarChar(100)
   publishedAt     DateTime?
-  // Bacaan harian (WIB day, made by the server, week 0); null = weekly A/B text
-  day             DateTime?     @db.Date
+  // WIB day it was made for (by the server; week 0, slot A)
+  day             DateTime      @db.Date
   // Tujuan belajar it is for (common/tujuan.ts); null = every goal
   goal            String?       @db.VarChar(20)
   createdAt       DateTime      @default(now())

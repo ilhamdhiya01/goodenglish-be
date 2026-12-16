@@ -9,6 +9,8 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { AccessContext } from '../../common/types/access-context';
+import { thisWeek, thisWeekStart } from '../../common/daily-content';
+import { topicOf } from '../../common/tujuan';
 import { jakartaDay } from '../ai/ai-quota.service';
 import { ReadingService } from './reading.service';
 import {
@@ -73,8 +75,9 @@ const good = () =>
 const row = (o: object = {}) => ({
   id: 'r1',
   level: 'PRE',
-  week: 3,
+  week: 0,
   slot: 'A',
+  day: new Date('2026-12-14'),
   status: 'DRAFT',
   title: 'Monday',
   paragraphs: [
@@ -118,6 +121,7 @@ const setup = (
       create: jest.fn((a: { data: object }) => row(a.data)),
       update: jest.fn((a: { data: object }) => row(a.data)),
       delete: jest.fn(),
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
     wordMeaning: {
       findUnique: jest.fn().mockResolvedValue(null),
@@ -159,19 +163,16 @@ describe('ReadingService', () => {
     const res = await service.listPublished(access(), 'pre');
     const where = (
       prisma.readingText.findMany.mock.calls[0] as unknown as [
-        { where: { AND: [{ OR: { day: null | { gte: Date } }[] }, object] } },
+        { where: object },
       ]
     )[0].where;
-    expect(where).toMatchObject({ level: 'PRE', status: 'PUBLISHED' });
-    // Weekly texts always; daily ones from 6 days ago (WIB) on.
-    const days = where.AND[0].OR;
-    const from = (days[1].day as { gte: Date }).gte;
-    expect(days[0]).toEqual({ day: null });
-    // No goal sent: Sehari-hari, plus texts for every goal.
-    expect(where.AND[1]).toEqual({
-      OR: [{ goal: null }, { goal: 'harian' }],
+    expect(where).toEqual({
+      level: 'PRE',
+      status: 'PUBLISHED',
+      // This calendar week only; no goal sent: Sehari-hari, plus texts for
+      // every goal.
+      AND: [thisWeek(), { OR: [{ goal: null }, { goal: 'harian' }] }],
     });
-    expect((jakartaDay().getTime() - from.getTime()) / 86_400_000).toBe(6);
     expect(res[0]).toMatchObject({ level: 'pre', slot: 'A', status: 'draft' });
     await expect(
       service.listPublished(access(), 'upper'),
@@ -183,97 +184,34 @@ describe('ReadingService', () => {
 
   it("a text for the learner's goal replaces the one for every goal in its place", async () => {
     const { service, prisma } = setup();
-    const day = new Date('2026-12-14');
+    const next = new Date('2026-12-15');
     prisma.readingText.findMany.mockResolvedValue([
-      row({ id: 'all-1A', week: 1, slot: 'A', goal: null }),
-      row({ id: 'kerja-1A', week: 1, slot: 'A', goal: 'kerja' }),
-      row({ id: 'all-1B', week: 1, slot: 'B', goal: null }),
-      row({ id: 'all-day', week: 0, slot: 'A', day, goal: null }),
-      row({ id: 'kerja-day', week: 0, slot: 'A', day, goal: 'kerja' }),
+      row({ id: 'all-day', goal: null }),
+      row({ id: 'kerja-day', goal: 'kerja' }),
+      row({ id: 'all-next', goal: null, day: next }),
     ]);
     const res = await service.listPublished(access(), 'pre', 'kerja');
-    expect(res.map((t) => t.id)).toEqual(['kerja-1A', 'all-1B', 'kerja-day']);
-    expect(res[0].goal).toBe('kerja');
+    expect(res.map((t) => t.id)).toEqual(['kerja-day', 'all-next']);
+    expect(res[0]).toMatchObject({ goal: 'kerja', day: '2026-12-14' });
   });
 
-  it('admin list: week 0 means the daily texts, not every week', async () => {
+  it('admins can no longer generate weekly content', () => {
+    expect('generate' in ReadingService.prototype).toBe(false);
+  });
+
+  it('admin list: one level, newest day first', async () => {
     const { service, prisma } = setup();
-    await service.adminList({ level: 'pre', week: 0 });
+    await service.adminList({ level: 'pre' });
     const q = prisma.readingText.findMany.mock.calls[0] as unknown as [
-      { where: object },
+      { where: object; orderBy: object[] },
     ];
-    expect(q[0].where).toEqual({ level: 'PRE', week: 0 });
-  });
-
-  it('generates a draft with its warnings', async () => {
-    const { service, prisma, gemini } = setup();
-    const res = await service.generate(
-      {
-        level: 'pre',
-        week: 3,
-        slot: 'B',
-        words: WEEK,
-        tense: { name: 'Present simple' },
-      },
-      'Admin',
-    );
-    const prompt = gemini.generate.mock.calls[0] as unknown as [string];
-    expect(prompt[0]).toContain(
-      '200–300 words. Write exactly 6 paragraphs of about 55',
-    );
-    expect(prompt[0]).toContain('Present simple');
-    const data = prisma.readingText.create.mock.calls[0][0].data as Record<
-      string,
-      unknown
-    >;
-    expect(data).toMatchObject({
-      level: 'PRE',
-      week: 3,
-      slot: 'B',
-      status: 'DRAFT',
-    });
-    // 170 words is short for slot B: saved anyway, with a warning.
-    expect(res.warnings.map((w) => w.code)).toEqual(['word_count']);
-  });
-
-  it('maps Gemini failures', async () => {
-    const bad = setup(() => Promise.resolve('{"title":""}'));
-    await expect(
-      bad.service.generate(
-        { level: 'pre', week: 1, slot: 'A', words: [] },
-        'A',
-      ),
-    ).rejects.toBeInstanceOf(BadGatewayException);
-    // Broken twice: one retry, then 502.
-    expect(bad.gemini.generate).toHaveBeenCalledTimes(2);
-    const off = setup(() => Promise.reject(new ServiceUnavailableException()));
-    await expect(
-      off.service.generate(
-        { level: 'pre', week: 1, slot: 'A', words: [] },
-        'A',
-      ),
-    ).rejects.toBeInstanceOf(ServiceUnavailableException);
-    // No key: no retry.
-    expect(off.gemini.generate).toHaveBeenCalledTimes(1);
-    expect(bad.prisma.readingText.create).not.toHaveBeenCalled();
-  });
-
-  it('retries once when the first answer is broken', async () => {
-    let n = 0;
-    const { service } = setup(() =>
-      Promise.resolve(n++ === 0 ? '{"title":""}' : good()),
-    );
-    const res = await service.generate(
-      { level: 'pre', week: 3, slot: 'A', words: WEEK },
-      'Admin',
-    );
-    expect(res.title).toBe('Monday');
-    expect(n).toBe(2);
+    expect(q[0].where).toEqual({ level: 'PRE' });
+    expect(q[0].orderBy).toContainEqual({ day: 'desc' });
   });
 
   it('re-validates edits and recomputes warnings', async () => {
     const { service, prisma } = setup();
-    const res = await service.update('r1', { title: 'New', words: WEEK });
+    const res = await service.update('r1', { title: 'New' });
     expect(res.title).toBe('New');
     expect(res.warnings).toEqual([]);
     const data = prisma.readingText.update.mock.calls[0][0].data as Record<
@@ -283,11 +221,6 @@ describe('ReadingService', () => {
     // Editing keeps who made the text.
     expect(data).not.toHaveProperty('createdBy');
 
-    const short = await service.update('r1', {
-      paragraphs: [{ en: 'Rina is busy.', id: 'Rina sibuk.' }],
-    });
-    expect(short.warnings.map((w) => w.code)).toContain('word_count');
-
     await expect(
       service.update('r1', { questions: questions.slice(0, 3) as never }),
     ).rejects.toBeInstanceOf(UnprocessableEntityException);
@@ -295,9 +228,7 @@ describe('ReadingService', () => {
 
   it('editing a daily text keeps it free of length and week-word warnings', async () => {
     const { service, prisma } = setup();
-    prisma.readingText.findUnique.mockResolvedValue(
-      row({ week: 0, day: new Date('2026-11-23T00:00:00Z'), wordCount: 40 }),
-    );
+    prisma.readingText.findUnique.mockResolvedValue(row({ wordCount: 40 }));
     const res = await service.update('r1', {
       paragraphs: [{ en: 'A short text about busy bees.', id: 'Teks.' }],
     });
@@ -317,18 +248,17 @@ describe('ReadingService', () => {
     });
   });
 
-  // Daily texts are all week 0 / slot A: only the same day may compete.
-  it('the slot check of a daily text looks at its own day only', async () => {
+  it('the slot check of a text looks at its own level, goal and day', async () => {
     const { service, prisma } = setup();
     const day = new Date('2026-11-23T00:00:00Z');
     prisma.readingText.findUnique.mockResolvedValue(
-      row({ week: 0, day, status: 'DRAFT' }),
+      row({ day, goal: 'kerja', status: 'DRAFT' }),
     );
     await service.setPublished('r1', true);
     const q = prisma.readingText.findFirst.mock.calls[0] as unknown as [
       { where: object },
     ];
-    expect(q[0].where).toMatchObject({ week: 0, slot: 'A', day });
+    expect(q[0].where).toMatchObject({ level: 'PRE', day, goal: 'kerja' });
   });
 
   it('a text with warnings is published only with force', async () => {
@@ -552,15 +482,31 @@ describe('ReadingService › Bacaan harian', () => {
       // Length and week words don't matter: no warnings kept.
       warnings: [],
     });
+    // This week's titles only; the topic of the day per goal.
+    expect(prisma.readingText.findMany.mock.calls[0][0].where).toMatchObject(
+      thisWeek(),
+    );
     const prompt = (gemini.generate.mock.calls[0] as unknown as [string])[0];
+    const day = jakartaDay();
     expect(prompt).toContain(
-      'Topic: something interesting about everyday life',
+      `Topic: something interesting about ${topicOf('harian', day, 7)}.`,
     );
     expect((gemini.generate.mock.calls[1] as unknown as [string])[0]).toContain(
-      'office work',
+      topicOf('kerja', day, 7),
     );
     expect(prompt).toContain('Old topic');
     expect(prompt).not.toContain('vocabulary (Kosakata)');
+  });
+
+  it('deletes the days before this Monday first, also without a Gemini key', async () => {
+    for (const key of [true, false]) {
+      const { service, prisma, gemini } = setup();
+      gemini.hasGemini.mockResolvedValue(key);
+      await service.generateDaily();
+      expect(prisma.readingText.deleteMany).toHaveBeenCalledWith({
+        where: { day: { lt: thisWeekStart() } },
+      });
+    }
   });
 
   it("skips a level and goal that already have today's text", async () => {

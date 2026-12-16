@@ -11,19 +11,15 @@ import {
   Query,
 } from '@nestjs/common';
 import { AccessAuth } from '../../common/decorators/access-auth.decorator';
-import { CurrentAccess } from '../../common/decorators/current-access.decorator';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator';
-import type { AccessContext } from '../../common/types/access-context';
 import {
   AdminListQueryDto,
-  GenerateListeningDto,
-  GenerateResultDto,
   ListeningItemDto,
   UpdateListeningDto,
 } from './dto/listening.dto';
 import { ListeningService } from './listening.service';
 
-// Admin › Kelola › Menyimak: the "Dengar & jawab" question bank.
+// Admin › Kelola › Menyimak: the daily items (edit, hide, delete).
 @Controller('admin/listening')
 @AccessAuth({ admin: true })
 export class AdminListeningController {
@@ -33,15 +29,6 @@ export class AdminListeningController {
   @ResponseMessage('Listening items retrieved successfully')
   list(@Query() q: AdminListQueryDto): Promise<ListeningItemDto[]> {
     return this.listening.adminList(q);
-  }
-
-  @Post('generate')
-  @ResponseMessage('Listening drafts generated')
-  generate(
-    @CurrentAccess() access: AccessContext,
-    @Body() dto: GenerateListeningDto,
-  ): Promise<GenerateResultDto> {
-    return this.listening.generate(dto, access.label);
   }
 
   @Patch(':id')

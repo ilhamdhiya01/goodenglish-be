@@ -11,19 +11,16 @@ import {
   Query,
 } from '@nestjs/common';
 import { AccessAuth } from '../../common/decorators/access-auth.decorator';
-import { CurrentAccess } from '../../common/decorators/current-access.decorator';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator';
-import type { AccessContext } from '../../common/types/access-context';
 import {
   AdminListQueryDto,
-  GenerateReadingDto,
   PublishReadingDto,
   ReadingTextDto,
   UpdateReadingDto,
 } from './dto/reading.dto';
 import { ReadingService } from './reading.service';
 
-// Admin › Kelola › Bacaan: graded reading texts.
+// Admin › Kelola › Bacaan: the daily texts (edit, hide, delete).
 @Controller('admin/reading')
 @AccessAuth({ admin: true })
 export class AdminReadingController {
@@ -33,15 +30,6 @@ export class AdminReadingController {
   @ResponseMessage('Reading texts retrieved successfully')
   list(@Query() q: AdminListQueryDto): Promise<ReadingTextDto[]> {
     return this.reading.adminList(q);
-  }
-
-  @Post('generate')
-  @ResponseMessage('Reading draft generated')
-  generate(
-    @CurrentAccess() access: AccessContext,
-    @Body() dto: GenerateReadingDto,
-  ): Promise<ReadingTextDto> {
-    return this.reading.generate(dto, access.label);
   }
 
   @Patch(':id')
