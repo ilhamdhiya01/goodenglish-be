@@ -415,3 +415,24 @@ model ActivityReport {
   @@index([accessTokenId, day])
   @@map("laporan_aktivitas")
 }
+
+// Page speed measured in learners' browsers (Core Web Vitals), so speed work
+// is chosen from real phones. No learner identity is stored. Rows older than
+// 30 days are deleted (VitalsService).
+model WebVital {
+  id        String   @id @default(cuid())
+  // LCP, INP, CLS, FCP or TTFB.
+  name      String   @db.VarChar(8)
+  // Milliseconds; CLS is unitless.
+  value     Float
+  path      String   @db.VarChar(60)
+  // navigator.deviceMemory (GB, Chrome only), hardwareConcurrency, and
+  // connection.effectiveType (4g, 3g…): what the speed depends on.
+  memory    Float?
+  cores     Int?
+  net       String?  @db.VarChar(8)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("web_vitals")
+}

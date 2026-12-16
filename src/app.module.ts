@@ -11,6 +11,7 @@ import { RencanaModule } from './modules/rencana/rencana.module';
 import { ProgressModule } from './modules/progress/progress.module';
 import { RoleplayModule } from './modules/roleplay/roleplay.module';
 import { SttModule } from './modules/stt/stt.module';
+import { VitalsModule } from './modules/vitals/vitals.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { SttModule } from './modules/stt/stt.module';
     RencanaModule,
     LaporanModule,
     SttModule,
+    VitalsModule,
   ],
   controllers: [],
   providers: [],
