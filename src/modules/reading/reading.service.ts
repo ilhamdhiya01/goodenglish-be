@@ -9,7 +9,11 @@ import {
   OnModuleDestroy,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { startHourly, weeklyOrRecent } from '../../common/daily-content';
+import {
+  startHourly,
+  thisWeek,
+  thisWeekStart,
+} from '../../common/daily-content';
 import { assertLevelOpen } from '../../common/levels/effective-levels';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
@@ -24,6 +28,7 @@ import {
   forGoal,
   isTujuan,
   preferGoal,
+  topicOf,
   type Tujuan,
 } from '../../common/tujuan';
 import { Menu } from '../../generated/prisma/enums';
@@ -32,7 +37,6 @@ import { jakartaDay } from '../ai/ai-quota.service';
 import { GeminiJsonService } from '../ai/gemini-json.service';
 import {
   AdminListQueryDto,
-  GenerateReadingDto,
   ReadingTextDto,
   UpdateReadingDto,
 } from './dto/reading.dto';
@@ -44,11 +48,7 @@ import {
   type ReadingQuestion,
   type ReadingWarning,
 } from './reading.parse';
-import {
-  GENERATE_SCHEMA,
-  dailyInstruction,
-  generateInstruction,
-} from './reading.prompts';
+import { GENERATE_SCHEMA, dailyInstruction } from './reading.prompts';
 
 export const assertReading = (access: AccessContext): void => {
   if (!access.menus.includes(Menu.READING)) {
@@ -72,7 +72,7 @@ const toDto = (t: ReadingText) =>
     warnings: t.warnings as unknown as ReadingWarning[],
     createdBy: t.createdBy,
     publishedAt: t.publishedAt,
-    day: t.day ? t.day.toISOString().slice(0, 10) : null,
+    day: t.day.toISOString().slice(0, 10),
     goal: isTujuan(t.goal) ? t.goal : null,
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
@@ -108,9 +108,9 @@ const unprocessable = (err: unknown) =>
     ? new UnprocessableEntityException({ field: '', message: err.code })
     : err;
 
-// "Bacaan": graded reading texts (2 per level and week). Admins generate
-// drafts with Gemini, edit, publish and delete; learners read published
-// texts only. Drafts that miss a content rule are kept with `warnings`.
+// "Bacaan": the server writes one text per level and goal each day
+// (generateDaily); admins edit, hide or delete them; learners read this
+// week's published texts.
 @Injectable()
 export class ReadingService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(ReadingService.name);
@@ -150,83 +150,34 @@ export class ReadingService implements OnApplicationBootstrap, OnModuleDestroy {
       where: {
         level: LEVEL_WIRE[level],
         status: 'PUBLISHED',
-        AND: [weeklyOrRecent(), forGoal(goal)],
+        AND: [thisWeek(), forGoal(goal)],
       },
-      orderBy: [{ week: 'asc' }, { slot: 'asc' }, { publishedAt: 'asc' }],
+      orderBy: [{ day: 'asc' }, { publishedAt: 'asc' }],
     });
-    return preferGoal(
-      texts,
-      (t) => `${t.week}|${t.slot}|${t.day?.toISOString() ?? ''}`,
-    ).map(toDto);
+    return preferGoal(texts, (t) => t.day.toISOString()).map(toDto);
   }
 
   async adminList(q: AdminListQueryDto): Promise<ReadingTextDto[]> {
     const texts = await this.prisma.readingText.findMany({
       where: {
         ...(q.level ? { level: LEVEL_WIRE[q.level] } : {}),
-        ...(q.week !== undefined ? { week: q.week } : {}),
         ...(q.status
           ? { status: q.status === 'published' ? 'PUBLISHED' : 'DRAFT' }
           : {}),
       },
-      orderBy: [
-        { level: 'asc' },
-        { week: 'asc' },
-        { slot: 'asc' },
-        { createdAt: 'asc' },
-      ],
+      orderBy: [{ level: 'asc' }, { day: 'desc' }, { createdAt: 'asc' }],
     });
     return texts.map(toDto);
   }
 
-  // One text per call (they are long). Saved as a DRAFT with its warnings.
-  async generate(dto: GenerateReadingDto, by: string): Promise<ReadingTextDto> {
-    const words = dto.words.map((w) => w.trim()).filter(Boolean);
-    const ask = async () =>
-      parseGenerated(
-        await this.gemini.generate(
-          generateInstruction({
-            level: dto.level,
-            week: dto.week,
-            slot: dto.slot,
-            words,
-            tense: dto.tense,
-            goal: dto.goal,
-          }),
-          [{ role: 'user', parts: [{ text: 'Write the text now.' }] }],
-          GENERATE_SCHEMA,
-          { maxOutputTokens: 8192, timeoutMs: 90_000, geminiOnly: true },
-        ),
-        dto.slot,
-        words,
-      );
-    let parsed: ReturnType<typeof parseGenerated>;
-    try {
-      // A broken answer (e.g. a question without its key) gets one retry.
-      parsed = await ask().catch((err: unknown) => {
-        if (err instanceof HttpException) throw err;
-        return ask();
-      });
-    } catch (err) {
-      throw this.gemini.failed(err);
-    }
-    const text = await this.prisma.readingText.create({
-      data: {
-        level: LEVEL_WIRE[dto.level],
-        week: dto.week,
-        slot: dto.slot,
-        goal: dto.goal ?? null,
-        status: 'DRAFT',
-        createdBy: by,
-        ...contentData(parsed.content, parsed.warnings),
-      },
-    });
-    return toDto(text);
-  }
-
   // Bacaan harian: one published text per level and goal for today (WIB).
   // Published without review, as asked; admins can still hide or delete it.
+  // Days before this week's Monday are deleted first, with or without a key.
   async generateDaily(): Promise<void> {
+    const { count } = await this.prisma.readingText.deleteMany({
+      where: { day: { lt: thisWeekStart() } },
+    });
+    if (count) this.logger.log(`Bacaan minggu lalu dihapus: ${count}`);
     if (!(await this.gemini.hasGemini())) return this.noKey();
     const day = jakartaDay();
     for (const level of LEVEL_WIRE_VALUES)
@@ -241,7 +192,7 @@ export class ReadingService implements OnApplicationBootstrap, OnModuleDestroy {
     });
     if (has) return;
     const recent = await this.prisma.readingText.findMany({
-      where: { level: LEVEL_WIRE[level], goal, day: { not: null } },
+      where: { level: LEVEL_WIRE[level], goal, ...thisWeek() },
       orderBy: { day: 'desc' },
       take: 14,
       select: { title: true },
@@ -252,7 +203,8 @@ export class ReadingService implements OnApplicationBootstrap, OnModuleDestroy {
           dailyInstruction(
             level,
             recent.map((r) => r.title),
-            goal,
+            // A week on from the dialogue's topic, so the two differ.
+            topicOf(goal, day, 7),
           ),
           [{ role: 'user', parts: [{ text: 'Write the text now.' }] }],
           GENERATE_SCHEMA,
@@ -313,16 +265,15 @@ export class ReadingService implements OnApplicationBootstrap, OnModuleDestroy {
           ).map(rawQuestion),
         },
         cur.slot,
-        // Without the week's words, count the ones the text claims.
-        dto.words?.length ? dto.words : [],
+        [],
       );
     } catch (err) {
       throw unprocessable(err);
     }
     // A daily text has no length or week-word rules, as when it was made.
-    const warnings = cur.day
-      ? parsed.warnings.filter((w) => w.code === 'find_word_not_in_text')
-      : parsed.warnings;
+    const warnings = parsed.warnings.filter(
+      (w) => w.code === 'find_word_not_in_text',
+    );
     const text = await this.prisma.readingText.update({
       where: { id },
       data: contentData(parsed.content, warnings),
@@ -330,7 +281,7 @@ export class ReadingService implements OnApplicationBootstrap, OnModuleDestroy {
     return toDto(text);
   }
 
-  // One published text per level, week and slot; a text that misses a
+  // One published text per level, goal and day; a text that misses a
   // content rule only goes out on purpose (force).
   async setPublished(
     id: string,
@@ -342,9 +293,6 @@ export class ReadingService implements OnApplicationBootstrap, OnModuleDestroy {
       const taken = await this.prisma.readingText.findFirst({
         where: {
           level: cur.level,
-          week: cur.week,
-          slot: cur.slot,
-          // Daily texts share week 0: only the same day competes.
           day: cur.day,
           goal: cur.goal,
           status: 'PUBLISHED',

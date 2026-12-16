@@ -1,24 +1,18 @@
 import type { Logger } from '@nestjs/common';
 import { jakartaDay } from '../modules/ai/ai-quota.service';
+import { weekStartOf } from '../modules/roleplay/roleplay-weeks';
 
 // Bacaan and Menyimak harian: content the server makes itself each WIB day
-// (week 0, `day` set), shown to learners for DAILY_KEEP_DAYS days.
+// (week 0, `day` set). Learners see the current calendar week (Monday to
+// Sunday WIB); the daily job deletes older days.
 
-/** Daily content stays visible this many days (today included). */
-export const DAILY_KEEP_DAYS = 7;
+/** Monday (WIB) of the current calendar week. */
+export const thisWeekStart = (now = new Date()): Date =>
+  weekStartOf(jakartaDay(now));
 
-/** Weekly content (no day) plus daily content of the last DAILY_KEEP_DAYS days. */
-export const weeklyOrRecent = () => ({
-  OR: [
-    { day: null },
-    {
-      day: {
-        gte: new Date(
-          jakartaDay().getTime() - (DAILY_KEEP_DAYS - 1) * 86_400_000,
-        ),
-      },
-    },
-  ],
+/** Prisma filter: content of the current calendar week. */
+export const thisWeek = (now = new Date()) => ({
+  day: { gte: thisWeekStart(now) },
 });
 
 /** Runs `job` now and then hourly, not once at midnight: a failed Gemini

@@ -9,7 +9,8 @@ import {
 import type { AccessContext } from '../../common/types/access-context';
 import type { PrismaService } from '../../common/prisma/prisma.service';
 import type { GeminiJsonService } from '../ai/gemini-json.service';
-import { weeklyOrRecent } from '../../common/daily-content';
+import { thisWeek, thisWeekStart } from '../../common/daily-content';
+import { topicOf } from '../../common/tujuan';
 import { jakartaDay } from '../ai/ai-quota.service';
 import { ListeningService } from './listening.service';
 
@@ -43,7 +44,8 @@ const good = (type: 'dialog' | 'monolog' = 'dialog') =>
 const row = (o: object = {}) => ({
   id: 'i1',
   level: 'PRE',
-  week: 3,
+  week: 0,
+  day: new Date('2026-12-14'),
   status: 'DRAFT',
   type: 'DIALOG',
   title: 'At the station',
@@ -86,6 +88,7 @@ const setup = (opts: { key?: boolean; replies?: (string | Error)[] } = {}) => {
         Promise.resolve(row(data)),
       ),
       delete: jest.fn().mockResolvedValue({}),
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
   };
   const replies = [...(opts.replies ?? [good()])];
@@ -115,14 +118,6 @@ const setup = (opts: { key?: boolean; replies?: (string | Error)[] } = {}) => {
   return { service, prisma, gemini };
 };
 
-const gen = (o: object = {}) => ({
-  level: 'pre' as const,
-  week: 3,
-  words: ['station', 'ticket', 'platform'],
-  tense: { name: 'Past simple' },
-  ...o,
-});
-
 describe('ListeningService', () => {
   describe('learner list', () => {
     it('returns only published items of an allowed level', async () => {
@@ -132,8 +127,8 @@ describe('ListeningService', () => {
         level: 'PRE',
         status: 'PUBLISHED',
         AND: [
-          // Weekly items always; daily ones of the last 7 WIB days.
-          weeklyOrRecent(),
+          // This calendar week (Monday to Sunday WIB) only.
+          thisWeek(),
           // For every goal, or for the learner's.
           { OR: [{ goal: null }, { goal: 'kerja' }] },
         ],
@@ -145,26 +140,18 @@ describe('ListeningService', () => {
       });
     });
 
-    it('an item for the goal replaces the ones for every goal of its day or week and type', async () => {
+    it('an item for the goal replaces the one for every goal of its day and type', async () => {
       const { service, prisma } = setup();
-      const day = new Date('2026-12-14');
+      const next = new Date('2026-12-15');
       prisma.listeningItem.findMany.mockResolvedValue([
-        row({ id: 'w1', goal: null }),
-        row({ id: 'w2', goal: 'kerja' }),
-        row({ id: 'w-mono', goal: null, type: 'MONOLOG' }),
-        row({ id: 'w4', goal: null, week: 4 }),
-        row({ id: 'd-all', week: 0, day, goal: null }),
-        row({ id: 'd-kerja', week: 0, day, goal: 'kerja' }),
-        row({ id: 'm-all', week: 0, day, goal: null, type: 'MONOLOG' }),
+        row({ id: 'd-all', goal: null }),
+        row({ id: 'd-kerja', goal: 'kerja' }),
+        row({ id: 'm-all', goal: null, type: 'MONOLOG' }),
+        row({ id: 'next-all', goal: null, day: next }),
       ]);
       const items = await service.listPublished(access(), 'pre', 'kerja');
-      expect(items.map((i) => i.id)).toEqual([
-        'w2',
-        'w-mono',
-        'w4',
-        'd-kerja',
-        'm-all',
-      ]);
+      expect(items.map((i) => i.id)).toEqual(['d-kerja', 'm-all', 'next-all']);
+      expect(items[0].day).toBe('2026-12-14');
     });
 
     it('refuses tokens without the menu or the level', async () => {
@@ -177,87 +164,12 @@ describe('ListeningService', () => {
     });
   });
 
-  describe('generate', () => {
-    it('saves each generated item as a DRAFT with the admin label', async () => {
-      const { service, prisma, gemini } = setup({
-        replies: [good(), good('monolog')],
-      });
-      const r = await service.generate(
-        gen({ count: 2, type: 'mixed' }),
-        'Admin',
-      );
-      expect(gemini.generate).toHaveBeenCalledTimes(2);
-      const instr = (gemini.generate.mock.calls as unknown as string[][]).map(
-        (c) => c[0],
-      );
-      expect(instr[0]).toContain('dialogue');
-      expect(instr[1]).toContain('monologue');
-      expect(instr[0]).toContain('station, ticket, platform');
-      expect(instr[0]).toContain('Past simple');
-      expect(instr[0]).toContain('never force a vocabulary word');
-      expect(instr[1]).toContain('3–6 lines');
-      expect(r.failed).toBe(0);
-      expect(r.items).toHaveLength(2);
-      expect(prisma.listeningItem.create.mock.calls[0][0].data).toMatchObject({
-        level: 'PRE',
-        week: 3,
-        status: 'DRAFT',
-        createdBy: 'Admin',
-        wordCount: 60,
-      });
-    });
-
-    it('saves who speaks and the line notes', async () => {
-      const speakers = {
-        A: { name: 'Rina', gender: 'f' },
-        B: { name: 'Dan', gender: 'm' },
-      };
-      const reply = JSON.parse(good()) as { lines: object[] };
-      reply.lines[0] = { ...reply.lines[0], note: 'hold up = menunda' };
-      const { service, prisma, gemini } = setup({
-        replies: [JSON.stringify({ ...reply, speakers })],
-      });
-      await service.generate(gen(), 'Admin');
-      const instr = (gemini.generate.mock.calls as unknown as string[][])[0][0];
-      expect(instr).toContain('one woman and one man');
-      expect(instr).toContain('did you, would you');
-      const data = prisma.listeningItem.create.mock.calls[0][0].data as {
-        speakers: unknown;
-        lines: { note?: string }[];
-      };
-      expect(data.speakers).toEqual(speakers);
-      expect(data.lines[0].note).toBe('hold up = menunda');
-    });
-
-    it('keeps the good items when one fails, and reports the failures', async () => {
-      const { service, prisma } = setup({
-        replies: [good(), '{"title":"x"}', new Error('timeout')],
-      });
-      const r = await service.generate(gen({ count: 3 }), 'Admin');
-      expect(r.items).toHaveLength(1);
-      expect(r.failed).toBe(2);
-      expect(prisma.listeningItem.create).toHaveBeenCalledTimes(1);
-    });
-
-    it('is 502 when every item fails, 503 without a key', async () => {
-      await expect(
-        setup({ replies: ['nope'] }).service.generate(gen(), 'Admin'),
-      ).rejects.toBeInstanceOf(BadGatewayException);
-      const noKey = setup({ key: false });
-      await expect(
-        noKey.service.generate(gen(), 'Admin'),
-      ).rejects.toBeInstanceOf(ServiceUnavailableException);
-      expect(noKey.gemini.generate).not.toHaveBeenCalled();
-    });
-  });
-
   describe('admin edit, publish, delete', () => {
     it('validates the edited content as a whole', async () => {
       const { service, prisma } = setup();
-      await service.update('i1', { title: 'New title', week: 4 });
+      await service.update('i1', { title: 'New title' });
       expect(prisma.listeningItem.update.mock.calls[0][0].data).toMatchObject({
         title: 'New title',
-        week: 4,
         wordCount: 60,
       });
       // Editing keeps who made it; speakers are not added out of nothing.
@@ -297,13 +209,29 @@ describe('ListeningService', () => {
 });
 
 describe('ListeningService › Menyimak harian', () => {
-  it('admin list: week 0 means the daily items, not every week', async () => {
+  it('admins can no longer generate weekly content', () => {
+    expect('generate' in ListeningService.prototype).toBe(false);
+  });
+
+  it('admin list: one level, newest day first', async () => {
     const { service, prisma } = setup();
-    await service.adminList({ level: 'pre', week: 0 });
-    expect(prisma.listeningItem.findMany.mock.calls[0][0].where).toEqual({
-      level: 'PRE',
-      week: 0,
-    });
+    await service.adminList({ level: 'pre' });
+    const arg = prisma.listeningItem.findMany.mock.calls[0][0] as {
+      where: object;
+      orderBy: object[];
+    };
+    expect(arg.where).toEqual({ level: 'PRE' });
+    expect(arg.orderBy).toContainEqual({ day: 'desc' });
+  });
+
+  it('deletes the days before this Monday first, also without a Gemini key', async () => {
+    for (const key of [true, false]) {
+      const { service, prisma } = setup({ key });
+      await service.generateDaily();
+      expect(prisma.listeningItem.deleteMany).toHaveBeenCalledWith({
+        where: { day: { lt: thisWeekStart() } },
+      });
+    }
   });
 
   const made = (prisma: ReturnType<typeof setup>['prisma']) =>
@@ -358,10 +286,45 @@ describe('ListeningService › Menyimak harian', () => {
       status: 'PUBLISHED',
       createdBy: 'Otomatis',
     });
-    const prompt = (gemini.generate.mock.calls[0] as unknown as [string])[0];
-    expect(prompt).toContain('Topic: everyday life');
-    expect(prompt).toContain('Old one');
-    expect(prompt).not.toContain('vocabulary to use');
+    // This week's titles only; the topic turns daily, the monologue's
+    // differs from the dialogue's.
+    expect(prisma.listeningItem.findMany.mock.calls[0][0].where).toMatchObject(
+      thisWeek(),
+    );
+    const prompts = (gemini.generate.mock.calls as unknown as [string][]).map(
+      (c) => c[0],
+    );
+    const day = jakartaDay();
+    expect(prompts[0]).toContain(`Topic: ${topicOf('harian', day)}.`);
+    expect(prompts[1]).toContain(`Topic: ${topicOf('harian', day, 14)}.`);
+    expect(topicOf('harian', day)).not.toBe(topicOf('harian', day, 14));
+    expect(prompts[0]).toContain('Old one');
+    expect(prompts[0]).not.toContain('vocabulary to use');
+  });
+
+  it('saves who speaks and the line notes', async () => {
+    const speakers = {
+      A: { name: 'Rina', gender: 'f' },
+      B: { name: 'Dan', gender: 'm' },
+    };
+    const { service, prisma, gemini } = setup();
+    gemini.generate.mockImplementation(((instruction: string) => {
+      const reply = JSON.parse(
+        good(instruction.includes('monologue:') ? 'monolog' : 'dialog'),
+      ) as { lines: object[] };
+      reply.lines[0] = { ...reply.lines[0], note: 'hold up = menunda' };
+      return Promise.resolve(JSON.stringify({ ...reply, speakers }));
+    }) as never);
+    await service.generateDaily();
+    const instr = (gemini.generate.mock.calls as unknown as string[][])[0][0];
+    expect(instr).toContain('one woman and one man');
+    expect(instr).toContain('did you, would you');
+    const data = made(prisma)[0] as {
+      speakers: unknown;
+      lines: { note?: string }[];
+    };
+    expect(data.speakers).toEqual(speakers);
+    expect(data.lines[0].note).toBe('hold up = menunda');
   });
 
   it('skips what today already has; a wrong type is asked again', async () => {

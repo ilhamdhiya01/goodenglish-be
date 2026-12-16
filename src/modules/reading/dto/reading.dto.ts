@@ -8,9 +8,7 @@ import {
   IsOptional,
   IsString,
   Matches,
-  Max,
   MaxLength,
-  Min,
   MinLength,
   ValidateNested,
 } from 'class-validator';
@@ -30,49 +28,6 @@ import type { SlotWire } from '../reading.prompts';
 export const SLOT_VALUES = ['A', 'B'] as const;
 export const STATUS_WIRE = ['draft', 'published'] as const;
 export type StatusWire = (typeof STATUS_WIRE)[number];
-
-export class TenseDto {
-  @IsString()
-  @MinLength(1)
-  @MaxLength(80)
-  name!: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(300)
-  use?: string;
-}
-
-// Admin › Bacaan › Buat draf. The week's words and tense come from the
-// frontend's bundled course content (the backend has none of it).
-export class GenerateReadingDto {
-  @IsIn(LEVEL_WIRE_VALUES)
-  level!: LevelWire;
-
-  @IsInt()
-  @Min(1)
-  @Max(52)
-  week!: number;
-
-  @IsIn(SLOT_VALUES)
-  slot!: SlotWire;
-
-  @IsArray()
-  @ArrayMaxSize(80)
-  @IsString({ each: true })
-  @MaxLength(60, { each: true })
-  words!: string[];
-
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => TenseDto)
-  tense?: TenseDto;
-
-  // Tujuan belajar it is for; left out = every goal.
-  @IsOptional()
-  @IsIn(TUJUAN)
-  goal?: Tujuan;
-}
 
 export class ParagraphDto {
   @IsString()
@@ -171,28 +126,12 @@ export class UpdateReadingDto {
   @ValidateNested({ each: true })
   @Type(() => QuestionDto)
   questions?: QuestionDto[];
-
-  // The week's Kosakata, to recount "≥ 8 week words" after the edit.
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(80)
-  @IsString({ each: true })
-  @MaxLength(60, { each: true })
-  words?: string[];
 }
 
 export class AdminListQueryDto {
   @IsOptional()
   @IsIn(LEVEL_WIRE_VALUES)
   level?: LevelWire;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  // 0 = Bacaan harian
-  @Min(0)
-  @Max(52)
-  week?: number;
 
   @IsOptional()
   @IsIn(STATUS_WIRE)
@@ -239,8 +178,8 @@ export class ReadingTextDto {
   warnings!: ReadingWarning[];
   createdBy!: string | null;
   publishedAt!: Date | null;
-  /** Bacaan harian: its WIB day (YYYY-MM-DD); null for weekly A/B texts. */
-  day!: string | null;
+  /** Its WIB day (YYYY-MM-DD). */
+  day!: string;
   /** Tujuan belajar it is for; null = every goal. */
   goal!: Tujuan | null;
   createdAt!: Date;

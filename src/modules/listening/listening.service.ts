@@ -8,7 +8,11 @@ import {
   OnModuleDestroy,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { startHourly, weeklyOrRecent } from '../../common/daily-content';
+import {
+  startHourly,
+  thisWeek,
+  thisWeekStart,
+} from '../../common/daily-content';
 import { assertLevelOpen } from '../../common/levels/effective-levels';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
@@ -23,6 +27,7 @@ import {
   forGoal,
   isTujuan,
   preferGoal,
+  topicOf,
   type Tujuan,
 } from '../../common/tujuan';
 import { Menu } from '../../generated/prisma/enums';
@@ -31,8 +36,6 @@ import { jakartaDay } from '../ai/ai-quota.service';
 import { GeminiJsonService } from '../ai/gemini-json.service';
 import {
   AdminListQueryDto,
-  GenerateListeningDto,
-  GenerateResultDto,
   ListeningItemDto,
   UpdateListeningDto,
 } from './dto/listening.dto';
@@ -42,12 +45,7 @@ import {
   validateContent,
   type ListeningContent,
 } from './listening.parse';
-import {
-  GENERATE_SCHEMA,
-  dailyInstruction,
-  generateInstruction,
-  type ListeningTypeWire,
-} from './listening.prompts';
+import { GENERATE_SCHEMA, dailyInstruction } from './listening.prompts';
 
 export const assertListening = (access: AccessContext): void => {
   if (!access.menus.includes(Menu.LISTENING)) {
@@ -72,7 +70,7 @@ const toDto = (i: ListeningItem) =>
     wordCount: i.wordCount,
     createdBy: i.createdBy,
     publishedAt: i.publishedAt,
-    day: i.day ? i.day.toISOString().slice(0, 10) : null,
+    day: i.day.toISOString().slice(0, 10),
     goal: isTujuan(i.goal) ? i.goal : null,
     createdAt: i.createdAt,
     updatedAt: i.updatedAt,
@@ -90,8 +88,8 @@ const contentData = (c: ListeningContent) => ({
     : {}),
 });
 
-// "Menyimak › Dengar & jawab" question bank. Admins generate drafts with
-// Gemini, edit, publish and delete; learners read published items only.
+// Menyimak: the server makes the items each day (generateDaily); admins
+// edit, hide or delete them; learners see this week's published items.
 @Injectable()
 export class ListeningService
   implements OnApplicationBootstrap, OnModuleDestroy
@@ -134,98 +132,38 @@ export class ListeningService
       where: {
         level: lvl,
         status: 'PUBLISHED',
-        AND: [weeklyOrRecent(), forGoal(goal)],
+        AND: [thisWeek(), forGoal(goal)],
       },
-      orderBy: [{ week: 'asc' }, { publishedAt: 'asc' }],
+      orderBy: [{ day: 'asc' }, { publishedAt: 'asc' }],
     });
-    // An item for the goal replaces the ones for every goal of the same day
-    // (daily) or week (weekly), and type, as Bacaan does per slot.
-    return preferGoal(items, (i) =>
-      i.day ? `${i.day.toISOString()}|${i.type}` : `w${i.week}|${i.type}`,
-    ).map(toDto);
+    // An item for the goal replaces the one for every goal of the same day
+    // and type, as Bacaan does per day.
+    return preferGoal(items, (i) => `${i.day.toISOString()}|${i.type}`).map(
+      toDto,
+    );
   }
 
   async adminList(q: AdminListQueryDto): Promise<ListeningItemDto[]> {
     const items = await this.prisma.listeningItem.findMany({
       where: {
         ...(q.level ? { level: LEVEL_WIRE[q.level] } : {}),
-        ...(q.week !== undefined ? { week: q.week } : {}),
         ...(q.status
           ? { status: q.status === 'published' ? 'PUBLISHED' : 'DRAFT' }
           : {}),
       },
-      orderBy: [{ level: 'asc' }, { week: 'asc' }, { createdAt: 'asc' }],
+      orderBy: [{ level: 'asc' }, { day: 'desc' }, { createdAt: 'asc' }],
     });
     return items.map(toDto);
   }
 
-  // One Gemini call per item, so one bad answer doesn't sink the others.
-  // Everything generated is saved as a DRAFT; nothing reaches learners
-  // until an admin publishes it.
-  async generate(
-    dto: GenerateListeningDto,
-    by: string,
-  ): Promise<GenerateResultDto> {
-    await this.gemini.client(); // 503 ai_unavailable before doing anything
-    const count = dto.count ?? 1;
-    const types: ListeningTypeWire[] = Array.from({ length: count }, (_, i) =>
-      dto.type === 'monolog'
-        ? 'monolog'
-        : dto.type === 'mixed'
-          ? i % 2 === 0
-            ? 'dialog'
-            : 'monolog'
-          : 'dialog',
-    );
-    const results = await Promise.allSettled(
-      types.map(async (type) => {
-        const raw = await this.gemini.generate(
-          generateInstruction({
-            level: dto.level,
-            week: dto.week,
-            type,
-            words: dto.words.map((w) => w.trim()).filter(Boolean),
-            tense: dto.tense,
-            goal: dto.goal,
-          }),
-          [{ role: 'user', parts: [{ text: 'Write the item now.' }] }],
-          GENERATE_SCHEMA,
-          { geminiOnly: true },
-        );
-        return parseGenerated(raw, type);
-      }),
-    );
-    const ok = results.filter(
-      (r): r is PromiseFulfilledResult<ListeningContent> =>
-        r.status === 'fulfilled',
-    );
-    const firstError = results.find((r) => r.status === 'rejected');
-    if (!ok.length && firstError?.status === 'rejected') {
-      throw this.gemini.failed(firstError.reason);
-    }
-    const items = await Promise.all(
-      ok.map((r) =>
-        this.prisma.listeningItem.create({
-          data: {
-            level: LEVEL_WIRE[dto.level],
-            week: dto.week,
-            goal: dto.goal ?? null,
-            status: 'DRAFT',
-            createdBy: by,
-            ...contentData(r.value),
-          },
-        }),
-      ),
-    );
-    return new GenerateResultDto({
-      items: items.map(toDto),
-      failed: results.length - ok.length,
-    });
-  }
-
   // Menyimak harian: one dialog and one monolog per level for today (WIB),
-  // any topic, published without review; admins can still hide or delete.
+  // published without review; admins can still hide or delete. Days before
+  // this week's Monday are deleted first, with or without a Gemini key.
   async generateDaily(): Promise<void> {
+    const { count } = await this.prisma.listeningItem.deleteMany({
+      where: { day: { lt: thisWeekStart() } },
+    });
+    if (count) this.logger.log(`Menyimak minggu lalu dihapus: ${count}`);
     if (!(await this.gemini.hasGemini())) return this.noKey();
     const day = jakartaDay();
     for (const level of LEVEL_WIRE_VALUES)
@@ -242,7 +180,7 @@ export class ListeningService
       });
       if (has) continue;
       const recent = await this.prisma.listeningItem.findMany({
-        where: { level: LEVEL_WIRE[level], goal, day: { not: null } },
+        where: { level: LEVEL_WIRE[level], goal, ...thisWeek() },
         orderBy: { day: 'desc' },
         take: 14,
         select: { title: true },
@@ -254,7 +192,8 @@ export class ListeningService
               level,
               type,
               recent.map((r) => r.title),
-              goal,
+              // The monologue takes the topic half a round further on.
+              topicOf(goal, day, type === 'dialog' ? 0 : 14),
             ),
             [{ role: 'user', parts: [{ text: 'Write the item now.' }] }],
             GENERATE_SCHEMA,
@@ -322,10 +261,7 @@ export class ListeningService
     }
     const item = await this.prisma.listeningItem.update({
       where: { id },
-      data: {
-        ...contentData(content),
-        ...(dto.week !== undefined ? { week: dto.week } : {}),
-      },
+      data: contentData(content),
     });
     return toDto(item);
   }
