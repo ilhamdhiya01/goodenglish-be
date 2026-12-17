@@ -41,12 +41,10 @@ export const TTS_SPEED_MAX = 1.3;
 /** Audio nobody asked for in this long is deleted (made again if needed). */
 const KEEP_MS = 30 * 24 * 60 * 60_000;
 
-// What the app plays for a learner who kept the default voice and speed
-// (goodenglish-fe stores/useTtsStore.ts, lib/helpers/listening.helper.ts):
-// made ahead for today's Bacaan and Menyimak. Other voices are made on
-// request.
+// The app's only two voices (goodenglish-fe lib/tts/kokoro.types.ts
+// VOICE_F / VOICE_M): made ahead for today's Bacaan and Menyimak.
 const DEFAULT_VOICE = 'af_heart';
-// contrastVoice(DEFAULT_VOICE): the other gender, same accent.
+// Men in dialogs.
 const CONTRAST_VOICE = 'am_michael';
 const DEFAULT_SPEED = 0.95;
 
@@ -180,7 +178,7 @@ export class TtsService implements OnApplicationBootstrap, OnModuleDestroy {
     return file;
   }
 
-  /** What today's published Bacaan and Menyimak play by default:
+  /** What today's published Bacaan and Menyimak play at Normal and Pelan:
    * [text, voice, speed], each once. */
   async todaysLines(): Promise<[string, string, number][]> {
     const day = jakartaDay();
@@ -210,8 +208,11 @@ export class TtsService implements OnApplicationBootstrap, OnModuleDestroy {
       }
     for (const t of texts)
       for (const p of (t.paragraphs ?? []) as { en?: string }[])
-        for (const s of splitSentences(p.en ?? ''))
+        for (const s of splitSentences(p.en ?? '')) {
           add(s, DEFAULT_VOICE, DEFAULT_SPEED);
+          // Kecepatan "Pelan" (0.6) is asked at the slowest clean pace.
+          add(s, DEFAULT_VOICE, TTS_SPEED_MIN);
+        }
     return [...out.values()];
   }
 

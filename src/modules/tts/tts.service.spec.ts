@@ -215,7 +215,9 @@ describe("today's audio made ahead", () => {
       ['Hello, Rina.', 'af_heart', 0.95],
       ['Hello, Rina.', 'af_heart', 0.8],
       ['Rina woke up late.', 'af_heart', 0.95],
+      ['Rina woke up late.', 'af_heart', 0.8],
       ['Was it Monday?', 'af_heart', 0.95],
+      ['Was it Monday?', 'af_heart', 0.8],
     ]);
     const where = (
       content.listeningItem.findMany.mock.calls[0] as [
@@ -233,8 +235,8 @@ describe("today's audio made ahead", () => {
     await s.audio('Hi, Budi!', 'am_michael', 0.95);
     fetchMock.mockClear();
     await s.prepareToday();
-    expect(fetchMock).toHaveBeenCalledTimes(5);
-    expect(await readdir(dir)).toHaveLength(6);
+    expect(fetchMock).toHaveBeenCalledTimes(7);
+    expect(await readdir(dir)).toHaveLength(8);
     fetchMock.mockClear();
     await s.prepareToday();
     expect(fetchMock).not.toHaveBeenCalled();
