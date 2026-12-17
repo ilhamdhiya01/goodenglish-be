@@ -35,4 +35,11 @@ export const validationSchema = Joi.object({
   OLLAMA_TIME_SHARE: Joi.number().min(0.1).max(0.9).default(0.25),
   STT_RATE_PER_MIN: Joi.number().integer().min(1).default(12),
   STT_TIMEOUT_MS: Joi.number().integer().min(1000).default(45000),
+  // Kokoro voice service (tts/ container), e.g. http://tts:8000, and the
+  // folder its audio is kept in. Optional: without them the app speaks with
+  // its on-device voice only.
+  TTS_URL: Joi.string().uri().allow('').default(''),
+  TTS_DIR: Joi.string().allow('').default(''),
+  TTS_RATE_PER_MIN: Joi.number().integer().min(1).default(120),
+  TTS_TIMEOUT_MS: Joi.number().integer().min(1000).default(30000),
 });
