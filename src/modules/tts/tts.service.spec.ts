@@ -13,23 +13,31 @@ import { join } from 'node:path';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { TtsQueryDto } from './dto/tts-query.dto';
-import { TtsService } from './tts.service';
+import { TtsService, lineVoice, splitSentences } from './tts.service';
 
 jest.mock('@nestjs/config', () => ({ ConfigService: class {} }));
 jest.mock('../../common/prisma/prisma.service', () => ({
   PrismaService: class {},
 }));
 
-const service = (dir: string, url = 'http://tts:8000') =>
-  new TtsService({
-    get: (k: string) =>
-      ({
-        'tts.url': url,
-        'tts.dir': dir,
-        'tts.timeoutMs': 1000,
-        'tts.ratePerMin': 2,
-      })[k],
-  } as never);
+const noContent = {
+  listeningItem: { findMany: jest.fn().mockResolvedValue([]) },
+  readingText: { findMany: jest.fn().mockResolvedValue([]) },
+};
+
+const service = (dir: string, url = 'http://tts:8000', prisma = noContent) =>
+  new TtsService(
+    {
+      get: (k: string) =>
+        ({
+          'tts.url': url,
+          'tts.dir': dir,
+          'tts.timeoutMs': 1000,
+          'tts.ratePerMin': 2,
+        })[k],
+    } as never,
+    prisma as never,
+  );
 
 const mp3 = (bytes = 'ID3fake') =>
   Promise.resolve(new Response(Buffer.from(bytes), { status: 200 }));
@@ -142,6 +150,105 @@ describe('TtsService', () => {
     await utimes(fresh, new Date(now - 29 * day), new Date(now - 29 * day));
     await service(dir).deleteOld(now);
     expect(await readdir(dir)).toEqual(['fresh.mp3']);
+  });
+});
+
+describe("today's audio made ahead", () => {
+  const realFetch = global.fetch;
+  let fetchMock: jest.Mock;
+  let dir: string;
+  const content = {
+    listeningItem: {
+      findMany: jest.fn().mockResolvedValue([
+        {
+          lines: [
+            { speaker: 'A', text: 'Hi, Budi!' },
+            { speaker: 'B', text: ' Hello, Rina. ' },
+          ],
+          speakers: { A: { gender: 'm' }, B: { gender: 'f' } },
+        },
+      ]),
+    },
+    readingText: {
+      findMany: jest.fn().mockResolvedValue([
+        {
+          paragraphs: [{ en: 'Rina woke up late. Was it Monday?', id: '…' }],
+        },
+      ]),
+    },
+  };
+  beforeEach(async () => {
+    fetchMock = jest.fn();
+    global.fetch = fetchMock;
+    dir = await mkdtemp(join(tmpdir(), 'tts-'));
+  });
+  afterEach(async () => {
+    global.fetch = realFetch;
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('splits sentences exactly as the app does', () => {
+    // Same cases as goodenglish-fe lib/helpers/__tests__/reading.helper.test.ts.
+    expect(
+      splitSentences('Rina woke up late. "Oh no!" she said. Was it Monday?'),
+    ).toEqual([
+      'Rina woke up late.',
+      '"Oh no!"',
+      'she said.',
+      'Was it Monday?',
+    ]);
+    expect(splitSentences('No full stop')).toEqual(['No full stop']);
+  });
+
+  it('gives each speaker the voice the app gives them by default', () => {
+    expect(lineVoice('A', { A: { gender: 'f' } })).toBe('af_heart');
+    expect(lineVoice('A', { A: { gender: 'm' } })).toBe('am_michael');
+    expect(lineVoice('A', null)).toBe('af_heart');
+    expect(lineVoice('B', null)).toBe('am_michael');
+  });
+
+  it("lists today's Menyimak lines (normal and slow) and Bacaan sentences", async () => {
+    const lines = await service(dir, undefined, content).todaysLines();
+    expect(lines).toEqual([
+      ['Hi, Budi!', 'am_michael', 0.95],
+      ['Hi, Budi!', 'am_michael', 0.8],
+      ['Hello, Rina.', 'af_heart', 0.95],
+      ['Hello, Rina.', 'af_heart', 0.8],
+      ['Rina woke up late.', 'af_heart', 0.95],
+      ['Was it Monday?', 'af_heart', 0.95],
+    ]);
+    const where = (
+      content.listeningItem.findMany.mock.calls[0] as [
+        { where: { status: string } },
+      ]
+    )[0].where;
+    expect(where.status).toBe('PUBLISHED');
+  });
+
+  it('makes only what is missing, and makes nothing again on the next run', async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(new Response('ID3', { status: 200 })),
+    );
+    const s = service(dir, undefined, content);
+    await s.audio('Hi, Budi!', 'am_michael', 0.95);
+    fetchMock.mockClear();
+    await s.prepareToday();
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(await readdir(dir)).toHaveLength(6);
+    fetchMock.mockClear();
+    await s.prepareToday();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('stops at the first failure and leaves the rest for next hour', async () => {
+    fetchMock
+      .mockReturnValueOnce(
+        Promise.resolve(new Response('ID3', { status: 200 })),
+      )
+      .mockReturnValue(Promise.resolve(new Response('{}', { status: 503 })));
+    await service(dir, undefined, content).prepareToday();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(await readdir(dir)).toHaveLength(1);
   });
 });
 

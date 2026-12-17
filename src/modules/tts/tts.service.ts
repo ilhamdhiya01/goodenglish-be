@@ -19,6 +19,8 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startHourly } from '../../common/daily-content';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { jakartaDay } from '../ai/ai-quota.service';
 import { SttRateLimiter } from '../stt/stt.service';
 
 // Same voices the app offers (goodenglish-fe lib/tts/kokoro.types.ts) and
@@ -38,6 +40,35 @@ export const TTS_SPEED_MIN = 0.8;
 export const TTS_SPEED_MAX = 1.3;
 /** Audio nobody asked for in this long is deleted (made again if needed). */
 const KEEP_MS = 30 * 24 * 60 * 60_000;
+
+// What the app plays for a learner who kept the default voice and speed
+// (goodenglish-fe stores/useTtsStore.ts, lib/helpers/listening.helper.ts):
+// made ahead for today's Bacaan and Menyimak. Other voices are made on
+// request.
+const DEFAULT_VOICE = 'af_heart';
+// contrastVoice(DEFAULT_VOICE): the other gender, same accent.
+const CONTRAST_VOICE = 'am_michael';
+const DEFAULT_SPEED = 0.95;
+
+/** Sentences of a paragraph, as the app splits them for reading aloud
+ * (goodenglish-fe lib/helpers/reading.helper.ts splitSentences). */
+export const splitSentences = (p: string): string[] =>
+  (p.match(/[^.!?]+(?:[.!?]+["”’)]*|$)/g) ?? ([] as string[]))
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+type Line = { speaker?: string; text?: string };
+type Speakers = Record<string, { gender?: string } | undefined> | null;
+
+/** The voice the app gives a Menyimak line for the default voice
+ * (goodenglish-fe speakerOf): a speaker of the default voice's gender
+ * keeps it, the other gender gets the contrast voice; items without
+ * speakers read A in the default voice and B in the other one. */
+export const lineVoice = (speaker: string, speakers: Speakers): string => {
+  const s = speakers?.[speaker];
+  if (s) return s.gender === 'f' ? DEFAULT_VOICE : CONTRAST_VOICE;
+  return speaker === 'B' ? CONTRAST_VOICE : DEFAULT_VOICE;
+};
 
 const unavailable = () =>
   new HttpException(
@@ -60,7 +91,10 @@ export class TtsService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly making = new Map<string, Promise<string>>();
   private timer?: NodeJS.Timeout;
 
-  constructor(config: ConfigService) {
+  constructor(
+    config: ConfigService,
+    private readonly prisma: PrismaService,
+  ) {
     this.url = config.get<string>('tts.url') ?? '';
     this.dir = config.get<string>('tts.dir') ?? '';
     this.timeoutMs = config.get<number>('tts.timeoutMs') ?? 30000;
@@ -71,7 +105,10 @@ export class TtsService implements OnApplicationBootstrap, OnModuleDestroy {
 
   onApplicationBootstrap(): void {
     if (this.url && this.dir)
-      this.timer = startHourly(() => this.deleteOld(), this.logger);
+      this.timer = startHourly(async () => {
+        await this.deleteOld();
+        await this.prepareToday();
+      }, this.logger);
   }
 
   onModuleDestroy(): void {
@@ -92,10 +129,7 @@ export class TtsService implements OnApplicationBootstrap, OnModuleDestroy {
   async audio(text: string, voice: string, speed: number): Promise<string> {
     if (!this.url || !this.dir) throw unavailable();
     const s = Math.round(speed * 100) / 100;
-    const key = createHash('sha256')
-      .update(`${voice}|${s}|${text}`)
-      .digest('hex');
-    const file = join(this.dir, `${key}.mp3`);
+    const file = this.fileOf(text, voice, s);
     try {
       // Used now: kept another KEEP_MS.
       const now = new Date();
@@ -104,12 +138,12 @@ export class TtsService implements OnApplicationBootstrap, OnModuleDestroy {
     } catch {
       /* not made yet */
     }
-    const busy = this.making.get(key);
+    const busy = this.making.get(file);
     if (busy) return busy;
     const p = this.make(text, voice, s, file).finally(() =>
-      this.making.delete(key),
+      this.making.delete(file),
     );
-    this.making.set(key, p);
+    this.making.set(file, p);
     return p;
   }
 
@@ -144,6 +178,77 @@ export class TtsService implements OnApplicationBootstrap, OnModuleDestroy {
     await writeFile(tmp, mp3);
     await rename(tmp, file);
     return file;
+  }
+
+  /** What today's published Bacaan and Menyimak play by default:
+   * [text, voice, speed], each once. */
+  async todaysLines(): Promise<[string, string, number][]> {
+    const day = jakartaDay();
+    const [items, texts] = await Promise.all([
+      this.prisma.listeningItem.findMany({
+        where: { day, status: 'PUBLISHED' },
+        select: { lines: true, speakers: true },
+      }),
+      this.prisma.readingText.findMany({
+        where: { day, status: 'PUBLISHED' },
+        select: { paragraphs: true },
+      }),
+    ]);
+    const out = new Map<string, [string, string, number]>();
+    const add = (text: string, voice: string, speed: number) => {
+      const t = text.trim();
+      if (t && t.length <= TTS_TEXT_MAX)
+        out.set(`${voice}|${speed}|${t}`, [t, voice, speed]);
+    };
+    for (const item of items)
+      for (const l of (item.lines ?? []) as Line[]) {
+        if (!l.text) continue;
+        const voice = lineVoice(l.speaker ?? 'A', item.speakers as Speakers);
+        add(l.text, voice, DEFAULT_SPEED);
+        // "Lebih pelan": made at the slowest clean pace, stretched by the app.
+        add(l.text, voice, TTS_SPEED_MIN);
+      }
+    for (const t of texts)
+      for (const p of (t.paragraphs ?? []) as { en?: string }[])
+        for (const s of splitSentences(p.en ?? ''))
+          add(s, DEFAULT_VOICE, DEFAULT_SPEED);
+    return [...out.values()];
+  }
+
+  /** Makes today's default audio that isn't there yet, one line at a
+   * time. Stops at the first failure (the service is down or busy) and
+   * tries again next hour; already made lines are skipped, so content
+   * edited by an admin is picked up too. */
+  async prepareToday(): Promise<void> {
+    let made = 0;
+    for (const [text, voice, speed] of await this.todaysLines()) {
+      try {
+        if (await this.has(text, voice, speed)) continue;
+        await this.audio(text, voice, speed);
+        made++;
+      } catch {
+        this.logger.warn(
+          `Audio hari ini berhenti setelah ${made} baris; dicoba lagi jam berikutnya`,
+        );
+        return;
+      }
+    }
+    if (made) this.logger.log(`Audio hari ini dibuat: ${made} baris`);
+  }
+
+  private fileOf(text: string, voice: string, speed: number): string {
+    const s = Math.round(speed * 100) / 100;
+    const key = createHash('sha256')
+      .update(`${voice}|${s}|${text}`)
+      .digest('hex');
+    return join(this.dir, `${key}.mp3`);
+  }
+
+  private has(text: string, voice: string, speed: number): Promise<boolean> {
+    return stat(this.fileOf(text, voice, speed)).then(
+      () => true,
+      () => false,
+    );
   }
 
   /** Deletes audio nobody asked for in KEEP_MS. */

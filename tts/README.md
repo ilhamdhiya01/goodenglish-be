@@ -2,8 +2,9 @@
 
 Kokoro voice for every speaker button, made on the server once per text,
 voice and speed and shared by all learners. Same library (`kokoro-js` 1.2.1)
-and model (`Kokoro-82M-v1.0-ONNX`, 8-bit) as the app's on-device voice, so
-it sounds the same.
+and model (`Kokoro-82M-v1.0-ONNX`) as the app's on-device voice, so it
+sounds the same. Full precision (`TTS_DTYPE=fp32`, the model the app runs on
+WebGPU): on the VPS it is faster than the 8-bit one.
 
 ```
 App speaker button
@@ -20,7 +21,7 @@ app speaks with its on-device voice as before.
 ## Run
 
 Production runs it from `docker-compose.yml` as the `tts` service: no public
-port, one CPU, 1 GB. On first start the model (~90 MB) is downloaded into the
+port, two CPUs, 1.5 GB. On first start the model (~325 MB) is downloaded into the
 `tts_models` volume and loaded once.
 
 ```bash
@@ -45,8 +46,9 @@ The VPS has no git checkout, only the copied `docker-compose.yml`:
    `TTS_URL`/`TTS_DIR` plus the `tts_audio` mount for `app`).
 3. `docker compose pull && docker compose up -d`. Until the model has loaded,
    `/tts` answers 503 and the app uses its own voice.
-4. Measure: `docker compose exec tts node bench.mjs`. A ~4 s sentence should
-   take ~4 s or less; if not, raise `cpus` to `'2'` in the compose file.
+4. Measure: `docker compose exec tts node bench.mjs`. Measured on the VPS
+   (seconds to make a second of speech): fp32 1.19× on 1 CPU, 1.02× on 2;
+   q8 1.74× and 1.18×.
 
 ## API
 
