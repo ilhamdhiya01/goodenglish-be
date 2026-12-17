@@ -10,6 +10,9 @@ import { BadRequest, Busy, Queue, encodeMp3, parseRequest } from './core.mjs';
 if (process.env.TTS_MODELS_DIR) env.cacheDir = process.env.TTS_MODELS_DIR;
 
 const MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX';
+// fp32: on the VPS Xeon it is ~1.5× faster than the 8-bit model (measured
+// with bench.mjs) and is the model the app runs on WebGPU; needs ~1 GB RAM.
+const DTYPE = process.env.TTS_DTYPE || 'fp32';
 const PORT = Number(process.env.PORT || 8000);
 const QUEUE_MAX = Number(process.env.TTS_QUEUE_MAX || 4);
 const BODY_MAX = 4096;
@@ -17,10 +20,12 @@ const BODY_MAX = 4096;
 const queue = new Queue(QUEUE_MAX);
 let tts = null;
 const t0 = Date.now();
-KokoroTTS.from_pretrained(MODEL, { dtype: 'q8', device: 'cpu' }).then(
+KokoroTTS.from_pretrained(MODEL, { dtype: DTYPE, device: 'cpu' }).then(
   (t) => {
     tts = t;
-    console.log(`model ready in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+    console.log(
+      `model (${DTYPE}) ready in ${((Date.now() - t0) / 1000).toFixed(1)}s`,
+    );
   },
   (err) => {
     console.error('model failed to load:', err);

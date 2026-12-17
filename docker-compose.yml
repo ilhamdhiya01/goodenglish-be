@@ -94,20 +94,22 @@ services:
   # Kokoro voice (tts/): the same model and library as the app's on-device
   # voice, so speaker buttons sound the same. Internal only: just `app`
   # calls it, and keeps what it makes in `tts_audio` (made once per text,
-  # voice and speed). The model (~90 MB) is downloaded into `tts_models` on
-  # first start. One CPU: the VPS is shared with other apps.
+  # voice and speed). The model (~325 MB) is downloaded into `tts_models` on
+  # first start. Two CPUs: with one, a 3 s line takes ~3.6 s to make (bench.mjs
+  # on the VPS); the CPUs are only busy while a new line is made.
   tts:
     image: ghcr.io/${GHCR_OWNER}/goodenglish-tts:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
       TTS_QUEUE_MAX: ${TTS_QUEUE_MAX:-4}
+      TTS_DTYPE: ${TTS_DTYPE:-fp32}
     volumes:
       - tts_models:/models
     deploy:
       resources:
         limits:
-          cpus: '1'
-          memory: 1024M
+          cpus: '2'
+          memory: 1536M
     logging:
       driver: json-file
       options:

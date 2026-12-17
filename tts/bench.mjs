@@ -22,7 +22,7 @@ if (process.env.TTS_MODELS_DIR) env.cacheDir = process.env.TTS_MODELS_DIR;
 let t = Date.now();
 const tts = await KokoroTTS.from_pretrained(
   'onnx-community/Kokoro-82M-v1.0-ONNX',
-  { dtype: process.env.TTS_DTYPE || 'q8', device: 'cpu' },
+  { dtype: process.env.TTS_DTYPE || 'fp32', device: 'cpu' },
 );
 console.log(`load ${((Date.now() - t) / 1000).toFixed(1)}s`);
 let made = 0;
