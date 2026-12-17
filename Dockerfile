@@ -90,6 +90,10 @@ RUN npm install --package-lock-only --no-audit --no-fund && \
 
 COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
 
+# Kokoro audio (TTS_DIR). Made here so the `tts_audio` volume mounted on it
+# starts out owned by nestjs, not root.
+RUN mkdir -p /data/tts && chown nestjs:nodejs /data/tts
+
 USER nestjs
 EXPOSE 3001
 

@@ -44,4 +44,15 @@ export default () => ({
     // A 60 s answer on 2 vCPU can take a while; beyond this → 504.
     timeoutMs: Number(process.env.STT_TIMEOUT_MS ?? 45000),
   },
+  tts: {
+    // The Kokoro container (tts/), reached over the Compose network. Empty
+    // = /tts answers 503 and the app speaks with its on-device voice.
+    url: (process.env.TTS_URL ?? '').replace(/\/+$/, ''),
+    // Where made audio is kept (a volume in production).
+    dir: process.env.TTS_DIR ?? '',
+    // speakAll asks line after line, so the cap is generous.
+    ratePerMin: Number(process.env.TTS_RATE_PER_MIN ?? 120),
+    // Beyond this the app stops waiting and uses its own voice.
+    timeoutMs: Number(process.env.TTS_TIMEOUT_MS ?? 30000),
+  },
 });

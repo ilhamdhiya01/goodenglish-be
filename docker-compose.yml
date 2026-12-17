@@ -41,6 +41,11 @@ services:
     environment:
       # The speech-to-text service below, over the Compose network.
       STT_URL: ${STT_URL:-http://stt:8000}
+      # The Kokoro voice service below, and where its audio is kept.
+      TTS_URL: ${TTS_URL:-http://tts:8000}
+      TTS_DIR: /data/tts
+    volumes:
+      - tts_audio:/data/tts
     ports:
       # Host side only, for nginx (goodenglish.my.id /api/v1 → 3201). The app
       # still listens on 3001 inside its container.
@@ -86,6 +91,31 @@ services:
         max-size: '10m'
         max-file: '3'
 
+  # Kokoro voice (tts/): the same model and library as the app's on-device
+  # voice, so speaker buttons sound the same. Internal only: just `app`
+  # calls it, and keeps what it makes in `tts_audio` (made once per text,
+  # voice and speed). The model (~90 MB) is downloaded into `tts_models` on
+  # first start. One CPU: the VPS is shared with other apps.
+  tts:
+    image: ghcr.io/${GHCR_OWNER}/goodenglish-tts:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      TTS_QUEUE_MAX: ${TTS_QUEUE_MAX:-4}
+    volumes:
+      - tts_models:/models
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1024M
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
 volumes:
   db_data:
   stt_models:
+  tts_models:
+  tts_audio:

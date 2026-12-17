@@ -21,3 +21,9 @@ services:
     image: goodenglish-stt:local
     ports:
       - '127.0.0.1:8100:8000'
+  # Same for the Kokoro voice: TTS_URL=http://127.0.0.1:8200.
+  tts:
+    build: ./tts
+    image: goodenglish-tts:local
+    ports:
+      - '127.0.0.1:8200:8000'
