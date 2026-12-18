@@ -15,6 +15,13 @@ export default () => ({
     secureCookie: (process.env.COOKIE_SECURE ?? 'true') === 'true',
   },
   feUrl: process.env.FE_URL,
+  // "Masuk dengan Google" (OAuth client of type Web). Off unless all three
+  // are set. The redirect URI ends in /api/v1/auth/google/callback.
+  google: {
+    clientId: process.env.GOOGLE_CLIENT_ID ?? '',
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? '',
+    redirectUri: process.env.GOOGLE_REDIRECT_URI ?? '',
+  },
   // 64 hex chars; encrypts secrets stored in the DB (the Gemini API key).
   encryptionKey: process.env.ENCRYPTION_KEY ?? '',
   ai: {

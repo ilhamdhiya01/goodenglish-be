@@ -105,6 +105,11 @@ model AccessToken {
   // Learning day (Ulang schedule, streak, activity log) follows this IANA
   // time zone, not UTC and not the device clock.
   timeZone           String    @default("Asia/Jakarta") @db.VarChar(64)
+  // Google account linked to this token ("Masuk dengan Google"): its stable
+  // id (sub) and email. One account per token; null = not linked.
+  googleSub          String?   @unique @db.VarChar(255)
+  googleEmail        String?   @db.VarChar(320)
+  googleLinkedAt     DateTime?
   expiresAt          DateTime?
   revokedAt          DateTime?
   lastUsedAt         DateTime?

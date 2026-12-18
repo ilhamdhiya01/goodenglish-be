@@ -105,6 +105,7 @@ export class TokenSessionGuard implements CanActivate {
       roleplayDailyLimit: token.roleplayDailyLimit,
       requireExam: token.requireExam,
       timeZone: token.timeZone,
+      googleEmail: token.googleEmail,
     };
     return true;
   }

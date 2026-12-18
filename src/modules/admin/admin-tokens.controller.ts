@@ -65,6 +65,12 @@ export class AdminTokensController {
     return this.tokensService.regenerate(id);
   }
 
+  @Delete(':id/google')
+  @ResponseMessage('Google unlinked')
+  unlinkGoogle(@Param('id') id: string): Promise<TokenListItemDto> {
+    return this.tokensService.unlinkGoogle(id);
+  }
+
   @Delete(':id/sessions')
   @ResponseMessage('Devices reset')
   resetSessions(@Param('id') id: string): Promise<TokenListItemDto> {

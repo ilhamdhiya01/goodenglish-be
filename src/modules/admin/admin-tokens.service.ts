@@ -296,6 +296,16 @@ export class AdminTokensService {
     return this.toItem({ ...token, activeDevices: 0 });
   }
 
+  // Unlinks the Google account (e.g. the owner lost it); the token stays.
+  async unlinkGoogle(id: string): Promise<TokenListItemDto> {
+    await this.findOrThrow(id);
+    const token = await this.prisma.accessToken.update({
+      where: { id },
+      data: { googleSub: null, googleEmail: null, googleLinkedAt: null },
+    });
+    return this.withActiveDevices(token);
+  }
+
   // "Regenerate": the plaintext can't be shown again (only its hash is
   // stored), so issue a new one in place. Same id, so settings and progress
   // stay; every device on the old token is signed out.
@@ -571,6 +581,7 @@ export class AdminTokensService {
       revokedAt: t.revokedAt,
       lastUsedAt: t.lastUsedAt,
       createdAt: t.createdAt,
+      googleEmail: t.googleEmail,
     });
   }
 }
