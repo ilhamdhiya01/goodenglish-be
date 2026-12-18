@@ -7,6 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import type { AccessToken } from '../../generated/prisma/client';
 import { Level, Menu } from '../../generated/prisma/enums';
 import {
   levelsToWire,
@@ -19,6 +20,7 @@ import {
   SessionJwtPayload,
 } from '../../common/types/access-context';
 import { SessionDto } from './dto/session.dto';
+import type { GoogleIdentity } from './google-oauth';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -60,7 +62,60 @@ export class AuthService {
         message: 'invalid_token',
       });
     }
+    return this.openSession(token, deviceLabel, currentJwt);
+  }
 
+  /** "Masuk dengan Google": the token linked to this account, same checks. */
+  async googleLogin(
+    id: GoogleIdentity,
+    deviceLabel: string,
+    currentJwt?: string,
+  ): Promise<RedeemResult> {
+    const token = await this.prisma.accessToken.findUnique({
+      where: { googleSub: id.sub },
+    });
+    if (!token) {
+      throw new UnauthorizedException({
+        field: 'google',
+        message: 'google_not_linked',
+      });
+    }
+    return this.openSession(token, deviceLabel, currentJwt);
+  }
+
+  /** Links a Google account to the signed-in token (one account, one token). */
+  async googleLink(tokenId: string, id: GoogleIdentity): Promise<void> {
+    const owner = await this.prisma.accessToken.findUnique({
+      where: { googleSub: id.sub },
+    });
+    if (owner && owner.id !== tokenId) {
+      throw new ConflictException({
+        field: 'google',
+        message: 'google_taken',
+      });
+    }
+    await this.prisma.accessToken.update({
+      where: { id: tokenId },
+      data: {
+        googleSub: id.sub,
+        googleEmail: id.email,
+        googleLinkedAt: new Date(),
+      },
+    });
+  }
+
+  async googleUnlink(tokenId: string): Promise<void> {
+    await this.prisma.accessToken.update({
+      where: { id: tokenId },
+      data: { googleSub: null, googleEmail: null, googleLinkedAt: null },
+    });
+  }
+
+  private async openSession(
+    token: AccessToken,
+    deviceLabel: string,
+    currentJwt?: string,
+  ): Promise<RedeemResult> {
     const now = new Date();
     if (token.revokedAt) {
       throw new ForbiddenException({
@@ -139,6 +194,7 @@ export class AuthService {
         expiresAt: token.expiresAt,
         requireExam: token.requireExam,
         timeZone: token.timeZone,
+        googleEmail: token.googleEmail,
       }),
     };
   }
@@ -160,6 +216,7 @@ export class AuthService {
       expiresAt: access.expiresAt,
       requireExam: access.requireExam,
       timeZone: access.timeZone,
+      googleEmail: access.googleEmail,
     });
   }
 

@@ -208,6 +208,20 @@ describe('AdminTokensService', () => {
     );
   });
 
+  it('unlinks Google from a token and shows the email in the list', async () => {
+    const { service, prisma } = setup();
+    prisma.accessToken.findUnique.mockResolvedValue({
+      ...admin,
+      googleEmail: 'budi@gmail.com',
+    });
+    const res = await service.unlinkGoogle('adm1');
+    expect(prisma.accessToken.update).toHaveBeenCalledWith({
+      where: { id: 'adm1' },
+      data: { googleSub: null, googleEmail: null, googleLinkedAt: null },
+    });
+    expect(res).toMatchObject({ id: 'adm1', googleEmail: null });
+  });
+
   it('regenerates in place: new hash, same id, every device signed out', async () => {
     const { service, prisma } = setup();
     const res = await service.regenerate('adm1');

@@ -44,6 +44,9 @@ importers:
       cookie-parser:
         specifier: ^1.4.7
         version: 1.4.7
+      google-auth-library:
+        specifier: 10.9.1
+        version: 10.9.1
       joi:
         specifier: ^18.2.8
         version: 18.3.0

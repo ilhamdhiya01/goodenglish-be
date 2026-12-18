@@ -26,4 +26,6 @@ export interface AccessContext {
   requireExam: boolean;
   // IANA time zone of the learning day.
   timeZone: string;
+  // Google account linked to the token; null = none.
+  googleEmail: string | null;
 }

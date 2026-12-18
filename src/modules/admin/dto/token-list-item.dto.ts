@@ -27,6 +27,8 @@ export class TokenListItemDto {
   revokedAt!: Date | null;
   lastUsedAt!: Date | null;
   createdAt!: Date;
+  // Google account linked for "Masuk dengan Google"; null = none.
+  googleEmail!: string | null;
 
   constructor(partial: Partial<TokenListItemDto>) {
     Object.assign(this, partial);

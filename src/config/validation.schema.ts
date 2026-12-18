@@ -39,6 +39,9 @@ export const validationSchema = Joi.object({
   // folder its audio is kept in. Optional: without them the app speaks with
   // its on-device voice only.
   TTS_URL: Joi.string().uri().allow('').default(''),
+  GOOGLE_CLIENT_ID: Joi.string().allow('').default(''),
+  GOOGLE_CLIENT_SECRET: Joi.string().allow('').default(''),
+  GOOGLE_REDIRECT_URI: Joi.string().uri().allow('').default(''),
   TTS_DIR: Joi.string().allow('').default(''),
   TTS_RATE_PER_MIN: Joi.number().integer().min(1).default(120),
   TTS_TIMEOUT_MS: Joi.number().integer().min(1000).default(30000),

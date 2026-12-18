@@ -166,3 +166,75 @@ describe('AuthService.redeem', () => {
     expect(res.session.levels).toEqual(['beginner', 'pre', 'inter', 'upper']);
   });
 });
+
+describe('AuthService Google', () => {
+  const ID = { sub: 'g-123', email: 'budi@gmail.com' };
+
+  it('signs in a linked token through the same checks as a token', async () => {
+    const { service, prisma, tx } = setup(
+      makeToken({ googleSub: 'g-123', googleEmail: 'budi@gmail.com' }),
+    );
+    const res = await service.googleLogin(ID, 'Chrome');
+    expect(prisma.accessToken.findUnique).toHaveBeenCalledWith({
+      where: { googleSub: 'g-123' },
+    });
+    expect(tx.tokenSession.create).toHaveBeenCalled();
+    expect(res.session).toMatchObject({
+      tokenId: 'tok1',
+      googleEmail: 'budi@gmail.com',
+    });
+  });
+
+  it('a Google account not linked to any token: google_not_linked', async () => {
+    await expect(
+      setup(null).service.googleLogin(ID, 'x'),
+    ).rejects.toMatchObject({
+      response: { message: 'google_not_linked' },
+    });
+  });
+
+  it('a revoked token or a full device list refuses Google too', async () => {
+    await expect(
+      setup(makeToken({ revokedAt: new Date() })).service.googleLogin(ID, 'x'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      setup(makeToken(), 2).service.googleLogin(ID, 'x'),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('links the account to the token, and refuses one taken by another token', async () => {
+    const { service, prisma } = setup(null);
+    const update = jest.fn().mockResolvedValue({});
+    (prisma.accessToken as Record<string, unknown>).update = update;
+    await service.googleLink('tok1', ID);
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'tok1' },
+      data: {
+        googleSub: 'g-123',
+        googleEmail: 'budi@gmail.com',
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        googleLinkedAt: expect.any(Date),
+      },
+    });
+
+    const taken = setup(makeToken({ id: 'tok2', googleSub: 'g-123' }));
+    await expect(taken.service.googleLink('tok1', ID)).rejects.toMatchObject({
+      response: { message: 'google_taken' },
+    });
+    // Linking again to the same token is fine.
+    const same = setup(makeToken({ googleSub: 'g-123' }));
+    (same.prisma.accessToken as Record<string, unknown>).update = jest.fn();
+    await expect(same.service.googleLink('tok1', ID)).resolves.toBeUndefined();
+  });
+
+  it('unlinks: clears all three fields', async () => {
+    const { service, prisma } = setup(makeToken());
+    const update = jest.fn().mockResolvedValue({});
+    (prisma.accessToken as Record<string, unknown>).update = update;
+    await service.googleUnlink('tok1');
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'tok1' },
+      data: { googleSub: null, googleEmail: null, googleLinkedAt: null },
+    });
+  });
+});
