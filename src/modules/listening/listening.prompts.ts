@@ -28,7 +28,7 @@ Then write exactly ${QUESTIONS} multiple-choice questions in Indonesian about wh
 - Question 1 is about the gist: what it is mainly about, or its purpose. Questions 2 and 3 are about details (times, places, reasons, what happens next).
 - "question" in simple Indonesian; exactly ${OPTIONS} short "options" in Indonesian (English only for names and numbers), one correct, the others plausible; "answer_index" is the 0-based index of the correct option.
 - "explanation_id": 1 short sentence in Indonesian saying why the answer is right, quoting the key English words from the audio.
-- "title": a short Indonesian title (max 8 words), e.g. "Rina dan Dan sebelum rapat pagi".`;
+- "title": a short English title (max 8 words), e.g. "Rina and Dan before the morning meeting".`;
 
 // Menyimak harian: made by the server each day, no week vocabulary. The
 // topic turns daily (topicOf); this week's titles keep the angle fresh.
