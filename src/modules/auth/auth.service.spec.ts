@@ -43,7 +43,13 @@ const setup = (token: unknown, activeSessions = 0) => {
     $queryRaw: jest.fn().mockResolvedValue([]),
   };
   const prisma = {
-    accessToken: { findUnique: jest.fn().mockResolvedValue(token) },
+    accessToken: {
+      findUnique: jest.fn().mockResolvedValue(token),
+      // Google sign-in refreshing the photo: the token with the new data.
+      update: jest.fn(({ data }: { data: object }) =>
+        Promise.resolve({ ...(token as object), ...data }),
+      ),
+    },
     $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
   };
   const jwt = {
@@ -168,11 +174,16 @@ describe('AuthService.redeem', () => {
 });
 
 describe('AuthService Google', () => {
-  const ID = { sub: 'g-123', email: 'budi@gmail.com' };
+  const PIC = 'https://lh3.googleusercontent.com/a/budi';
+  const ID = { sub: 'g-123', email: 'budi@gmail.com', picture: PIC };
 
   it('signs in a linked token through the same checks as a token', async () => {
     const { service, prisma, tx } = setup(
-      makeToken({ googleSub: 'g-123', googleEmail: 'budi@gmail.com' }),
+      makeToken({
+        googleSub: 'g-123',
+        googleEmail: 'budi@gmail.com',
+        googlePicture: PIC,
+      }),
     );
     const res = await service.googleLogin(ID, 'Chrome');
     expect(prisma.accessToken.findUnique).toHaveBeenCalledWith({
@@ -182,7 +193,21 @@ describe('AuthService Google', () => {
     expect(res.session).toMatchObject({
       tokenId: 'tok1',
       googleEmail: 'budi@gmail.com',
+      googlePicture: PIC,
     });
+  });
+
+  it("refreshes the avatar when the account's photo changed", async () => {
+    const old = makeToken({ googleSub: 'g-123', googlePicture: 'old-url' });
+    const { service, prisma } = setup(old);
+    const update = jest.fn().mockResolvedValue({ ...old, googlePicture: PIC });
+    (prisma.accessToken as Record<string, unknown>).update = update;
+    const res = await service.googleLogin(ID, 'Chrome');
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'tok1' },
+      data: { googlePicture: PIC },
+    });
+    expect(res.session.googlePicture).toBe(PIC);
   });
 
   it('a Google account not linked to any token: google_not_linked', async () => {
@@ -212,6 +237,7 @@ describe('AuthService Google', () => {
       data: {
         googleSub: 'g-123',
         googleEmail: 'budi@gmail.com',
+        googlePicture: PIC,
         // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         googleLinkedAt: expect.any(Date),
       },
@@ -227,14 +253,19 @@ describe('AuthService Google', () => {
     await expect(same.service.googleLink('tok1', ID)).resolves.toBeUndefined();
   });
 
-  it('unlinks: clears all three fields', async () => {
+  it('unlinks: clears every Google field', async () => {
     const { service, prisma } = setup(makeToken());
     const update = jest.fn().mockResolvedValue({});
     (prisma.accessToken as Record<string, unknown>).update = update;
     await service.googleUnlink('tok1');
     expect(update).toHaveBeenCalledWith({
       where: { id: 'tok1' },
-      data: { googleSub: null, googleEmail: null, googleLinkedAt: null },
+      data: {
+        googleSub: null,
+        googleEmail: null,
+        googlePicture: null,
+        googleLinkedAt: null,
+      },
     });
   });
 });

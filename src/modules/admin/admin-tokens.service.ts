@@ -301,7 +301,12 @@ export class AdminTokensService {
     await this.findOrThrow(id);
     const token = await this.prisma.accessToken.update({
       where: { id },
-      data: { googleSub: null, googleEmail: null, googleLinkedAt: null },
+      data: {
+        googleSub: null,
+        googleEmail: null,
+        googlePicture: null,
+        googleLinkedAt: null,
+      },
     });
     return this.withActiveDevices(token);
   }

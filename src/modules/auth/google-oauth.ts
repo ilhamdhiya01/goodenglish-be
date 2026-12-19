@@ -5,6 +5,8 @@ import { OAuth2Client } from 'google-auth-library';
 export interface GoogleIdentity {
   sub: string;
   email: string;
+  // Profile photo URL; null when Google gives none.
+  picture: string | null;
 }
 
 interface GoogleConfig {
@@ -42,7 +44,7 @@ export class GoogleOAuth {
   authUrl(state: string, nonce: string): string {
     const url = new URL(
       this.client!.generateAuthUrl({
-        scope: ['openid', 'email'],
+        scope: ['openid', 'email', 'profile'],
         state,
         prompt: 'select_account',
         access_type: 'online',
@@ -63,6 +65,6 @@ export class GoogleOAuth {
     const p = ticket.getPayload();
     if (!p?.sub || !p.email || p.email_verified !== true || p.nonce !== nonce)
       throw new Error('google: unverified account or nonce mismatch');
-    return { sub: p.sub, email: p.email };
+    return { sub: p.sub, email: p.email, picture: p.picture ?? null };
   }
 }

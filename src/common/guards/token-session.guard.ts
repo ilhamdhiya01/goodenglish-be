@@ -106,6 +106,7 @@ export class TokenSessionGuard implements CanActivate {
       requireExam: token.requireExam,
       timeZone: token.timeZone,
       googleEmail: token.googleEmail,
+      googlePicture: token.googlePicture,
     };
     return true;
   }

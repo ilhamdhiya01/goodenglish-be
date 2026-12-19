@@ -28,4 +28,6 @@ export interface AccessContext {
   timeZone: string;
   // Google account linked to the token; null = none.
   googleEmail: string | null;
+  // Its profile photo URL; null = none or not linked.
+  googlePicture: string | null;
 }

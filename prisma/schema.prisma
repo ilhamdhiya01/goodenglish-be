@@ -106,9 +106,11 @@ model AccessToken {
   // time zone, not UTC and not the device clock.
   timeZone           String    @default("Asia/Jakarta") @db.VarChar(64)
   // Google account linked to this token ("Masuk dengan Google"): its stable
-  // id (sub) and email. One account per token; null = not linked.
+  // id (sub), email and profile photo URL (refreshed at each Google
+  // sign-in). One account per token; null = not linked.
   googleSub          String?   @unique @db.VarChar(255)
   googleEmail        String?   @db.VarChar(320)
+  googlePicture      String?   @db.VarChar(2048)
   googleLinkedAt     DateTime?
   expiresAt          DateTime?
   revokedAt          DateTime?

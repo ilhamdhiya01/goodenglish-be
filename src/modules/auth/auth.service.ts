@@ -80,7 +80,15 @@ export class AuthService {
         message: 'google_not_linked',
       });
     }
-    return this.openSession(token, deviceLabel, currentJwt);
+    // Keeps the avatar in step with the account's current photo.
+    const fresh =
+      token.googlePicture === id.picture
+        ? token
+        : await this.prisma.accessToken.update({
+            where: { id: token.id },
+            data: { googlePicture: id.picture },
+          });
+    return this.openSession(fresh, deviceLabel, currentJwt);
   }
 
   /** Links a Google account to the signed-in token (one account, one token). */
@@ -99,6 +107,7 @@ export class AuthService {
       data: {
         googleSub: id.sub,
         googleEmail: id.email,
+        googlePicture: id.picture,
         googleLinkedAt: new Date(),
       },
     });
@@ -107,7 +116,12 @@ export class AuthService {
   async googleUnlink(tokenId: string): Promise<void> {
     await this.prisma.accessToken.update({
       where: { id: tokenId },
-      data: { googleSub: null, googleEmail: null, googleLinkedAt: null },
+      data: {
+        googleSub: null,
+        googleEmail: null,
+        googlePicture: null,
+        googleLinkedAt: null,
+      },
     });
   }
 
@@ -195,6 +209,7 @@ export class AuthService {
         requireExam: token.requireExam,
         timeZone: token.timeZone,
         googleEmail: token.googleEmail,
+        googlePicture: token.googlePicture,
       }),
     };
   }
@@ -217,6 +232,7 @@ export class AuthService {
       requireExam: access.requireExam,
       timeZone: access.timeZone,
       googleEmail: access.googleEmail,
+      googlePicture: access.googlePicture,
     });
   }
 

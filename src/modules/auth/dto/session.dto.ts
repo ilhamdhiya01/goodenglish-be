@@ -20,6 +20,8 @@ export class SessionDto {
   timeZone!: string;
   // Google account linked for "Masuk dengan Google"; null = none.
   googleEmail!: string | null;
+  // Its profile photo URL: the avatar; null = show the initial.
+  googlePicture!: string | null;
 
   constructor(partial: Partial<SessionDto>) {
     Object.assign(this, partial);

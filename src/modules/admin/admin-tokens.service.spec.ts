@@ -217,7 +217,12 @@ describe('AdminTokensService', () => {
     const res = await service.unlinkGoogle('adm1');
     expect(prisma.accessToken.update).toHaveBeenCalledWith({
       where: { id: 'adm1' },
-      data: { googleSub: null, googleEmail: null, googleLinkedAt: null },
+      data: {
+        googleSub: null,
+        googleEmail: null,
+        googlePicture: null,
+        googleLinkedAt: null,
+      },
     });
     expect(res).toMatchObject({ id: 'adm1', googleEmail: null });
   });
