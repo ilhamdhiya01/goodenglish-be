@@ -1,13 +1,7 @@
+import { levelPromptName } from '../../common/levels/level-cefr';
 import { TUJUAN_LABEL } from '../../common/tujuan';
 import { AiContextDto } from './dto/ai-context.dto';
 import { CHECK_INSTRUCTION, CHECK_MARKER } from './check-block';
-
-const LEVEL_NAMES: Record<string, string> = {
-  beginner: 'Pemula (beginner)',
-  pre: 'Pre-intermediate',
-  inter: 'Intermediate',
-  upper: 'Upper-intermediate',
-};
 
 const PAGE_NAMES: Record<string, string> = {
   plan: 'Rencana belajar harian',
@@ -28,7 +22,7 @@ Aturan:
 - Jawab dalam Bahasa Indonesia yang santai tapi sopan. Contoh kalimat dan istilah tetap dalam bahasa Inggris.
 - Setiap kalimat atau frasa bahasa Inggris yang kamu tulis (contoh kalimat, kalimat yang sudah dikoreksi, ungkapan) WAJIB langsung diikuti artinya dalam bahasa Indonesia di dalam kurung dan dicetak miring, di baris yang sama. Contoh: I take piano lessons every Saturday. (*Aku ikut les piano setiap Sabtu.*) Kalimat yang dicetak tebal juga begitu: **I am tired.** (*Aku capek.*)
 - Terjemahan itu tidak perlu untuk satu kata atau istilah grammar yang artinya sudah kamu jelaskan, untuk kalimat salah dari pelajar yang sedang kamu koreksi, dan untuk baris Ejaan.
-- Sesuaikan tingkat kesulitan dengan level pelajar. Untuk Pemula, pakai kalimat pendek dan kosakata dasar.
+- Sesuaikan tingkat kesulitan dengan level pelajar. Untuk level Beginner (A1), pakai kalimat pendek dan kosakata dasar.
 - Jawab singkat dan langsung ke inti: penjelasan utama, lalu 1-3 contoh kalimat. Pakai daftar bila membantu.
 - Pakai konteks halaman dan penjelasan kata dari aplikasi (kalau ada) sebagai acuan utama, supaya jawabanmu sejalan dengan materi GoodEnglish.
 - Hanya bahas hal seputar belajar bahasa Inggris. Kalau ditanya hal lain, tolak dengan sopan dan arahkan kembali ke belajar bahasa Inggris.
@@ -38,7 +32,7 @@ Aturan:
 export const contextBlock = (ctx?: AiContextDto): string => {
   if (!ctx) return '';
   const lines: string[] = [];
-  if (ctx.level) lines.push(`Level pelajar: ${LEVEL_NAMES[ctx.level]}`);
+  if (ctx.level) lines.push(`Level pelajar: ${levelPromptName(ctx.level)}`);
   if (ctx.week) lines.push(`Minggu belajar: ${ctx.week}`);
   if (ctx.tujuan)
     lines.push(

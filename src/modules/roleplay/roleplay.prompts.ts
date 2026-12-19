@@ -1,4 +1,4 @@
-import type { LevelWire } from '../../common/token/access-enums';
+import { LEVEL_TEXT } from '../../common/levels/level-cefr';
 import {
   AI_MISTAKE_CATEGORIES,
   FALLBACK_MISTAKE_CATEGORY,
@@ -21,16 +21,6 @@ export type RoleplayCategory = MistakeCategory;
 export const ROLEPLAY_CATEGORY_IDS: RoleplayCategory[] = AI_MISTAKE_CATEGORIES;
 // Used when the model returns something outside the list.
 export const FALLBACK_CATEGORY: RoleplayCategory = FALLBACK_MISTAKE_CATEGORY;
-
-export const LEVEL_TEXT: Record<LevelWire, string> = {
-  beginner:
-    'beginner (A1–A2): very common everyday words, short simple sentences, present tense where possible',
-  pre: 'pre-intermediate (A2–B1): common words, simple sentences, everyday phrasal verbs',
-  inter:
-    'intermediate (B1–B2): natural everyday English, some idioms, avoid rare words',
-  upper:
-    'upper-intermediate (B2–C1): natural, fluent English as used at work, idioms are fine',
-};
 
 // The first user turn Gemini sees. Gemini wants a conversation to start with
 // the user, and the AI speaks first in a roleplay, so this stands in for

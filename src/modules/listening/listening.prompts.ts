@@ -1,5 +1,5 @@
 import type { LevelWire } from '../../common/token/access-enums';
-import { LEVEL_TEXT } from '../roleplay/roleplay.prompts';
+import { LEVEL_TEXT } from '../../common/levels/level-cefr';
 
 export const MIN_WORDS = 40;
 export const MAX_WORDS = 120;
