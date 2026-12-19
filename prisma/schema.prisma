@@ -44,6 +44,7 @@ enum Level {
   PRE
   INTER
   UPPER
+  ADVANCED
 }
 
 // 1:1 with the localStorage keys the app used before it had a backend (see

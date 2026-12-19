@@ -47,7 +47,8 @@ const scene = (c: RoleplayContextDto) =>
 
 // How much the AI partner carries the learner, after the CEFR "Overall oral
 // interaction" scale (Companion Volume p.72): an A1 speaker depends on
-// repetition and rephrasing, a B2 speaker interacts without imposing strain.
+// repetition and rephrasing, a B2 speaker interacts without imposing strain,
+// a C1 speaker uses language flexibly, almost effortlessly.
 const SUPPORT: Record<LevelWire, string> = {
   beginner:
     'Use very short, simple sentences. If the learner seems stuck or unclear, repeat your line in simpler words or offer a choice (e.g. "Tea or coffee?").',
@@ -56,6 +57,7 @@ const SUPPORT: Record<LevelWire, string> = {
     'Talk naturally. Rephrase only if the learner clearly did not understand.',
   upper:
     'Talk as you would with a fluent speaker: do not simplify or help; let the learner keep the conversation going.',
+  adv: 'Talk at natural speed with idioms and nuance, as with a near-fluent colleague; push back, ask follow-up questions and expect the learner to argue, persuade and handle ambiguity.',
 };
 
 // Longest "Bantu aku" suggestion per level, in words.
@@ -64,6 +66,7 @@ export const HELP_MAX_WORDS: Record<LevelWire, number> = {
   pre: 9,
   inter: 12,
   upper: 15,
+  adv: 18,
 };
 
 // A. One turn of the conversation. The rules are the product spec's, word

@@ -2,7 +2,7 @@ import type { LevelWire } from '../../common/token/access-enums';
 import { LEVEL_TEXT } from '../../common/levels/level-cefr';
 
 export const MIN_WORDS = 40;
-export const MAX_WORDS = 120;
+export const MAX_WORDS = 160;
 export const QUESTIONS = 3;
 export const OPTIONS = 4;
 // Target length per level (within MIN_WORDS–MAX_WORDS): longer stretches
@@ -12,6 +12,7 @@ export const LEVEL_WORDS: Record<LevelWire, [number, number]> = {
   pre: [60, 80],
   inter: [80, 100],
   upper: [100, 120],
+  adv: [120, 160],
 };
 
 export type ListeningTypeWire = 'dialog' | 'monolog';

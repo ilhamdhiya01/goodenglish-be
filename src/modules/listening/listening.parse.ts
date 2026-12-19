@@ -94,7 +94,7 @@ const parseSpeakers = (
 };
 
 // The rules every item must meet, whether Gemini wrote it or an admin
-// edited it: 40–120 words, speakers A/B (only A in a monologue, both in a
+// edited it: 40–160 words, speakers A/B (only A in a monologue, both in a
 // dialogue), exactly 3 questions with 4 distinct options, a valid answer
 // and an Indonesian explanation.
 export const validateContent = (raw: {

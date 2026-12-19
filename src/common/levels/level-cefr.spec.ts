@@ -2,12 +2,13 @@ import { LEVEL_WIRE_VALUES } from '../token/access-enums';
 import { LEVEL_CEFR, LEVEL_TEXT, levelPromptName } from './level-cefr';
 
 describe('level-cefr', () => {
-  it('maps the four levels one to one onto A1, A2, B1, B2', () => {
+  it('maps the five levels one to one onto A1, A2, B1, B2, C1', () => {
     expect(LEVEL_WIRE_VALUES.map((l) => LEVEL_CEFR[l])).toEqual([
       'A1',
       'A2',
       'B1',
       'B2',
+      'C1',
     ]);
   });
 

@@ -267,7 +267,7 @@ describe('ListeningService › Menyimak harian', () => {
     prisma.listeningItem.findMany.mockResolvedValue([{ title: 'Old one' }]);
     await service.generateDaily();
     const data = made(prisma);
-    expect(data).toHaveLength(24);
+    expect(data).toHaveLength(30);
     expect(
       data
         .slice(0, 4)
@@ -364,7 +364,7 @@ describe('ListeningService › Menyimak harian', () => {
       },
     );
     await expect(service.generateDaily()).resolves.toBeUndefined();
-    // BEGINNER harian dialog: no key; its monolog: lost the race; 22 made.
-    expect(prisma.listeningItem.create).toHaveBeenCalledTimes(23);
+    // BEGINNER harian dialog: no key; its monolog: lost the race; 28 made.
+    expect(prisma.listeningItem.create).toHaveBeenCalledTimes(29);
   });
 });

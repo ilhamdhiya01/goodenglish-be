@@ -464,7 +464,7 @@ describe('ReadingService › Bacaan harian', () => {
     prisma.readingText.findMany.mockResolvedValue([{ title: 'Old topic' }]);
     await service.generateDaily();
     const data = dailyData(prisma);
-    expect(data).toHaveLength(12);
+    expect(data).toHaveLength(15);
     expect(
       data.slice(0, 4).map((d) => `${d.level as string} ${d.goal as string}`),
     ).toEqual([
@@ -523,9 +523,9 @@ describe('ReadingService › Bacaan harian', () => {
     const made = dailyData(prisma).map(
       (d) => `${d.level as string} ${d.goal as string}`,
     );
-    expect(made).toHaveLength(11);
+    expect(made).toHaveLength(14);
     expect(made).not.toContain('PRE kerja');
-    expect(gemini.generate).toHaveBeenCalledTimes(11);
+    expect(gemini.generate).toHaveBeenCalledTimes(14);
   });
 
   it('retries an answer whose find_word is not in the text', async () => {
@@ -566,7 +566,7 @@ describe('ReadingService › Bacaan harian', () => {
       .mockImplementation(() => Promise.resolve(good()));
     await expect(service.generateDaily()).resolves.toBeUndefined();
     // BEGINNER harian: no key (no retry); BEGINNER kerja: lost the race;
-    // the other 10 made.
-    expect(prisma.readingText.create).toHaveBeenCalledTimes(11);
+    // the other 13 made.
+    expect(prisma.readingText.create).toHaveBeenCalledTimes(14);
   });
 });

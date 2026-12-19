@@ -13,6 +13,7 @@ describe('listening prompt length by level', () => {
       [60, 80],
       [80, 100],
       [100, 120],
+      [120, 160],
     ]);
     for (const [lo, hi] of ranges) {
       expect(lo).toBeGreaterThanOrEqual(MIN_WORDS);

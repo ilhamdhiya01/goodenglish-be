@@ -11,7 +11,13 @@ import type { AccessContext } from '../types/access-context';
 // skipping ahead through the URL, not tamper-proof: the exam document is
 // written by the app.
 
-const ORDER: Level[] = [Level.BEGINNER, Level.PRE, Level.INTER, Level.UPPER];
+const ORDER: Level[] = [
+  Level.BEGINNER,
+  Level.PRE,
+  Level.INTER,
+  Level.UPPER,
+  Level.ADVANCED,
+];
 const indexOf = (l: unknown) =>
   typeof l === 'string' && l in LEVEL_WIRE
     ? ORDER.indexOf(LEVEL_WIRE[l as LevelWire])

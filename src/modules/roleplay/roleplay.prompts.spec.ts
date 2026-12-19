@@ -23,7 +23,7 @@ describe('roleplay prompts by level', () => {
   });
 
   it('"Bantu aku" suggestions grow longer with the level', () => {
-    expect(Object.values(HELP_MAX_WORDS)).toEqual([6, 9, 12, 15]);
+    expect(Object.values(HELP_MAX_WORDS)).toEqual([6, 9, 12, 15, 18]);
     expect(helpInstruction(ctx('beginner'))).toContain('at most 6 words');
     expect(helpInstruction(ctx('upper'))).toContain('at most 15 words');
   });

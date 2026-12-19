@@ -169,7 +169,13 @@ describe('AuthService.redeem', () => {
     );
     const res = await service.redeem(PLAIN, 'x');
     expect(res.session.menus).toEqual(MENU_WIRE_VALUES);
-    expect(res.session.levels).toEqual(['beginner', 'pre', 'inter', 'upper']);
+    expect(res.session.levels).toEqual([
+      'beginner',
+      'pre',
+      'inter',
+      'upper',
+      'adv',
+    ]);
   });
 });
 

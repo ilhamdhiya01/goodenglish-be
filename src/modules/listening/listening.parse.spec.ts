@@ -48,7 +48,7 @@ describe('validateContent', () => {
     });
   });
 
-  it('enforces 40–120 words', () => {
+  it('enforces 40–160 words', () => {
     expect(
       code(() =>
         validateContent(
@@ -66,8 +66,8 @@ describe('validateContent', () => {
         validateContent(
           base({
             lines: [
-              { speaker: 'A', text: words(61) },
-              { speaker: 'B', text: words(60) },
+              { speaker: 'A', text: words(81) },
+              { speaker: 'B', text: words(80) },
             ],
           }),
         ),

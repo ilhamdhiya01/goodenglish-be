@@ -25,6 +25,7 @@ export const LEVEL_WIRE = {
   pre: Level.PRE,
   inter: Level.INTER,
   upper: Level.UPPER,
+  adv: Level.ADVANCED,
 } as const satisfies Record<string, Level>;
 
 export const ROLE_WIRE = {
