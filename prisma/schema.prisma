@@ -387,7 +387,7 @@ model RencanaMinggu {
   // Skenario of the week (frontend scenario id).
   scenarioId   String?  @db.VarChar(40)
   // Panduan grammar topic of the week (whb, irr, prep, bedo, tense, thit,
-  // conj, pron, art, modal, comp, pasif, ving, cond, r = Bertanya).
+  // conj, pron, art, modal, comp, pasif, ving, cond, rel, rep, emph, tag, r = Bertanya).
   grammarTopic String?  @db.VarChar(16)
   updatedBy    String   @default("") @db.VarChar(80)
   updatedAt    DateTime @default(now()) @updatedAt
