@@ -5,6 +5,14 @@ export const MIN_WORDS = 40;
 export const MAX_WORDS = 120;
 export const QUESTIONS = 3;
 export const OPTIONS = 4;
+// Target length per level (within MIN_WORDS–MAX_WORDS): longer stretches
+// of speech as the CEFR level rises (oral comprehension, CV p.48).
+export const LEVEL_WORDS: Record<LevelWire, [number, number]> = {
+  beginner: [40, 60],
+  pre: [60, 80],
+  inter: [80, 100],
+  upper: [100, 120],
+};
 
 export type ListeningTypeWire = 'dialog' | 'monolog';
 
@@ -48,7 +56,7 @@ Write ONE ${
       ? 'short, natural dialogue between two people, speaker "A" and speaker "B", taking turns'
       : 'monologue: a public announcement or a voice message, all lines by speaker "A"'
   }.
-- ${MIN_WORDS + 20}–${MAX_WORDS - 20} words in total across all lines (never under ${MIN_WORDS} or over ${MAX_WORDS}).
+- ${LEVEL_WORDS[level][0]}–${LEVEL_WORDS[level][1]} words in total across all lines (never under ${MIN_WORDS} or over ${MAX_WORDS}).
 - Words and sentences suited to the level. Short sentences. No slang that is hard to hear.
 - It is spoken aloud by a text-to-speech voice: write numbers, times and prices so they read naturally, no emojis, no stage directions.
 - The English must be correct and natural: learners copy what they hear.
