@@ -13,16 +13,10 @@ import {
   CheckSentencesResultDto,
 } from './dto/check-sentences.dto';
 import { GeminiJsonService } from './gemini-json.service';
-
-const LEVEL_NAME: Record<string, string> = {
-  beginner: 'pemula (A1)',
-  pre: 'pre-intermediate (A2)',
-  inter: 'intermediate (B1)',
-  upper: 'upper-intermediate (B2)',
-};
+import { levelPromptName } from '../../common/levels/level-cefr';
 
 export const checkInstruction = (level: string) =>
-  `Kamu guru bahasa Inggris untuk orang dewasa Indonesia level ${LEVEL_NAME[level] ?? level}.
+  `Kamu guru bahasa Inggris untuk orang dewasa Indonesia level ${levelPromptName(level)}.
 Pelajar menulis beberapa kalimat bahasa Inggris buatannya sendiri. Cek setiap kalimat, urut sesuai masukan, satu hasil per kalimat:
 - "original": kalimat pelajar persis seperti ditulis.
 - "is_correct": true bila kalimat sudah benar dan wajar; false bila ada kesalahan.

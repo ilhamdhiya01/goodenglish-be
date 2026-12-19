@@ -33,6 +33,10 @@ export const RENCANA = {
     'pasif',
     'ving',
     'cond',
+    'rel',
+    'rep',
+    'emph',
+    'tag',
     'r',
   ] as const,
 } as const;

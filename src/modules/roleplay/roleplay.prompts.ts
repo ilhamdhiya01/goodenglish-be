@@ -1,3 +1,4 @@
+import { LEVEL_TEXT } from '../../common/levels/level-cefr';
 import type { LevelWire } from '../../common/token/access-enums';
 import {
   AI_MISTAKE_CATEGORIES,
@@ -22,16 +23,6 @@ export const ROLEPLAY_CATEGORY_IDS: RoleplayCategory[] = AI_MISTAKE_CATEGORIES;
 // Used when the model returns something outside the list.
 export const FALLBACK_CATEGORY: RoleplayCategory = FALLBACK_MISTAKE_CATEGORY;
 
-export const LEVEL_TEXT: Record<LevelWire, string> = {
-  beginner:
-    'beginner (A1–A2): very common everyday words, short simple sentences, present tense where possible',
-  pre: 'pre-intermediate (A2–B1): common words, simple sentences, everyday phrasal verbs',
-  inter:
-    'intermediate (B1–B2): natural everyday English, some idioms, avoid rare words',
-  upper:
-    'upper-intermediate (B2–C1): natural, fluent English as used at work, idioms are fine',
-};
-
 // The first user turn Gemini sees. Gemini wants a conversation to start with
 // the user, and the AI speaks first in a roleplay, so this stands in for
 // "the learner has walked up to you".
@@ -54,6 +45,27 @@ const scene = (c: RoleplayContextDto) =>
     .filter(Boolean)
     .join('\n');
 
+// How much the AI partner carries the learner, after the CEFR "Overall oral
+// interaction" scale (Companion Volume p.72): an A1 speaker depends on
+// repetition and rephrasing, a B2 speaker interacts without imposing strain.
+const SUPPORT: Record<LevelWire, string> = {
+  beginner:
+    'Use very short, simple sentences. If the learner seems stuck or unclear, repeat your line in simpler words or offer a choice (e.g. "Tea or coffee?").',
+  pre: 'Use short, simple sentences. If the learner seems to struggle, say it again more simply.',
+  inter:
+    'Talk naturally. Rephrase only if the learner clearly did not understand.',
+  upper:
+    'Talk as you would with a fluent speaker: do not simplify or help; let the learner keep the conversation going.',
+};
+
+// Longest "Bantu aku" suggestion per level, in words.
+export const HELP_MAX_WORDS: Record<LevelWire, number> = {
+  beginner: 6,
+  pre: 9,
+  inter: 12,
+  upper: 15,
+};
+
 // A. One turn of the conversation. The rules are the product spec's, word
 // for word where possible: no corrections during the session.
 export const turnInstruction = (c: RoleplayContextDto): string =>
@@ -63,6 +75,7 @@ ${scene(c)}
 
 Rules:
 - Stay in your role the whole time. Be natural, like a real person in this situation. At most 2 sentences per reply. Use vocabulary that fits the learner's level.
+- ${SUPPORT[c.level]}
 - Never correct the learner's grammar or word choice and never explain English. If you can't tell what the learner means, ask for clarification naturally, the way a real person would ("Sorry, did you mean ...?").
 - The learner's text comes from speech recognition: ignore spelling, punctuation and capitalisation, and read obvious mis-hearings as the words the learner meant.
 - Slowly steer the conversation so the learner can complete the mission steps, but let the learner do them; don't do them for the learner.
@@ -90,7 +103,7 @@ export const helpInstruction = (c: RoleplayContextDto): string =>
 
 ${scene(c)}
 
-Look at the conversation so far and give exactly 2 different short replies (at most 12 words each) the learner could say next, in the learner's role. They should fit the learner's level and move the mission forward.
+Look at the conversation so far and give exactly 2 different short replies (at most ${HELP_MAX_WORDS[c.level]} words each) the learner could say next, in the learner's role. They should fit the learner's level and move the mission forward.
 For each: "en" is the English line, "id" is its meaning in simple Indonesian.`;
 
 export const HELP_SCHEMA = {
