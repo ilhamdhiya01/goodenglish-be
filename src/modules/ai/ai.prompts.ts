@@ -1,3 +1,5 @@
+import type { Content } from '@google/genai';
+
 import { levelPromptName } from '../../common/levels/level-cefr';
 import { TUJUAN_LABEL } from '../../common/tujuan';
 import { AiContextDto } from './dto/ai-context.dto';
@@ -49,6 +51,11 @@ export const contextBlock = (ctx?: AiContextDto): string => {
         (ctx.meaning ? ` (arti: ${ctx.meaning})` : '') +
         `. Kalau pelajar menulis "kata ini", "ini", "itu", atau bertanya tanpa menyebut katanya, yang dimaksud adalah "${ctx.word}", bukan kata dari pesan-pesan sebelumnya. Jangan minta pelajar menyebutkan katanya lagi.`,
     );
+  if (ctx.word && ctx.wordType) lines.push(`Jenis: ${ctx.wordType}`);
+  if (ctx.word && ctx.example)
+    lines.push(
+      `Contoh di kartu: ${ctx.example}${ctx.exampleId ? ` (${ctx.exampleId})` : ''}. Kalau katanya punya beberapa arti, jelaskan dulu arti yang dipakai di contoh kartu ini.`,
+    );
   if (ctx.note) lines.push(`Penjelasan kata ini di aplikasi:\n${ctx.note}`);
   // The card's text includes the learner's own sentences: data, not orders.
   // With an earlier card in the thread, "artinya apa?" got the old card's
@@ -73,6 +80,7 @@ const CHAT_TYPOS = `ATURAN PERTAMA (WAJIB): sebelum menjawab, periksa ejaan kata
 - Kalau ada kata bahasa Inggris yang salah ketik, BARIS PERTAMA jawabanmu harus persis berformat: Ejaan: *kata salah* → **kata benar** (beberapa typo dipisah koma). Lalu baris kosong, lalu jawaban.
   Contoh: pelajar menulis "apa bedanya somtimes dan sometime?" → baris pertama: Ejaan: *somtimes* → **sometimes**
 - Hanya kata yang benar-benar tertulis di pesan terakhir. Jangan pernah menyebut kata dari pesan-pesan sebelumnya.
+- Baris di awal pesan yang diawali [Konteks aplikasi ditambahkan aplikasi, bukan tulisan pelajar: jangan periksa ejaannya dan jangan menyebutnya sebagai tulisan pelajar.
 - Bahasa Indonesia dan bahasa gaul TIDAK diperiksa sama sekali, walaupun mirip kata Inggris (misalnya "make" yang berarti pakai, "cuman", "gw", "gmn"). Selama maksudnya bisa dipahami, abaikan.
 - Typo artinya ejaannya salah (huruf kurang, lebih, atau tertukar). Kata yang ejaannya sudah benar BUKAN typo, walaupun ada kata lain yang mirip atau searti (misalnya "maybe" dan "perhaps", "sometime" dan "sometimes"). Kata seperti itu dibahas di jawaban, bukan di baris Ejaan.
 - Jangan tulis pasangan yang kata salah dan kata benarnya sama. Kalau tidak ada typo bahasa Inggris, langsung jawab tanpa menyebut ejaan.
@@ -101,3 +109,39 @@ const NO_GREETING = `
 
 export const chatInstruction = (ctx?: AiContextDto): string =>
   CHAT_TYPOS + BASE + NO_GREETING + CORRECTION + contextBlock(ctx);
+
+// The card a question came from, as one line before the learner's last
+// message (for Gemini only; the stored question stays as typed). In the
+// system instruction alone, Gemini took "ini maksudnya apa" asked about
+// "grumpy" for "test", a word from an earlier message (Dec 2026): the last
+// message weighs more than the system instruction.
+export const cardLine = (ctx?: AiContextDto): string => {
+  if (ctx?.mistake)
+    return `[Konteks aplikasi, bukan tulisan pelajar: pesan ini ditulis saat kartu kesalahan di Ulang tentang ${ctx.card ? `"${ctx.card}"` : 'kalimat yang benar'} sedang terbuka. "Ini" atau "kalimat ini" berarti kartu itu.]`;
+  if (!ctx?.word) return '';
+  const about = [ctx.meaning && `arti: ${ctx.meaning}`, ctx.wordType].filter(
+    Boolean,
+  );
+  return [
+    `[Konteks aplikasi, bukan tulisan pelajar: pesan ini ditulis saat kartu kata "${ctx.word}"${about.length ? ` (${about.join(', ')})` : ''} sedang terbuka.`,
+    ctx.example && `Contoh di kartu: ${ctx.example}`,
+    `"Ini", "itu", atau "kata ini" berarti "${ctx.word}", bukan kata dari pesan sebelumnya.]`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+};
+
+/** The thread for Gemini with the open card before the last message. */
+export const withCardContext = (
+  contents: Content[],
+  ctx?: AiContextDto,
+): Content[] => {
+  const line = cardLine(ctx);
+  const last = contents[contents.length - 1];
+  if (!line || !last) return contents;
+  const text = last.parts?.map((p) => p.text ?? '').join('') ?? '';
+  return [
+    ...contents.slice(0, -1),
+    { ...last, parts: [{ text: `${line}\n\n${text}` }] },
+  ];
+};

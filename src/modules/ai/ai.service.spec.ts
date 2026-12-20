@@ -76,7 +76,7 @@ async function* chunks(...texts: string[]) {
 
 // What the service sent to Gemini.
 interface SentRequest {
-  contents: unknown;
+  contents: { role: string; parts: { text: string }[] }[];
   config: { systemInstruction: string };
 }
 const sent = (fn: jest.Mock) => fn.mock.calls[0][0] as SentRequest;
@@ -132,7 +132,7 @@ describe('AiService', () => {
   });
 
   it('streams the answer with the app context in the system prompt', async () => {
-    const { service, quota } = setup();
+    const { service, quota, conversations } = setup();
     generateContentStream.mockResolvedValue(chunks('Belum ', 'tepat.'));
 
     const { stream } = await service.startChat(access(), ask());
@@ -142,9 +142,18 @@ describe('AiService', () => {
     expect(out.join('')).toBe('Belum tepat.');
     expect(quota.consume).toHaveBeenCalledWith('t1', 30);
     const req = sent(generateContentStream);
-    expect(req.contents).toEqual([
-      { role: 'user', parts: [{ text: 'Is "I has a car" correct?' }] },
-    ]);
+    // The open card goes before the question, for Gemini only.
+    const text = req.contents[0].parts[0].text;
+    expect(text).toMatch(/^\[Konteks aplikasi[^\]]*"have"[^\]]*\]\n\n/);
+    expect(text.endsWith('Is "I has a car" correct?')).toBe(true);
+    // The stored question stays as the learner typed it.
+    expect(conversations.saveQuestion).toHaveBeenCalledWith(
+      't1',
+      undefined,
+      'Is "I has a car" correct?',
+      expect.anything(),
+      undefined,
+    );
     expect(req.config.systemInstruction).toContain('Pre-intermediate');
     expect(req.config.systemInstruction).toContain('"have"');
   });
