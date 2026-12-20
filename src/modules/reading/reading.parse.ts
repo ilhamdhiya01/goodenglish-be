@@ -288,5 +288,9 @@ export const parseLookup = (raw: string | undefined) => {
   const meaningId = str(o.meaning_id).slice(0, 200);
   const pron = str(o.pron).slice(0, 80);
   if (!lemma || !meaningId) throw new Error('Malformed lookup');
-  return { lemma, meaningId, pron };
+  // Both or neither: one form alone is not a verb's forms.
+  const v2 = str(o.v2).trim().toLowerCase().slice(0, 60);
+  const v3 = str(o.v3).trim().toLowerCase().slice(0, 60);
+  const verb = !!v2 && !!v3;
+  return { lemma, meaningId, pron, v2: verb ? v2 : '', v3: verb ? v3 : '' };
 };

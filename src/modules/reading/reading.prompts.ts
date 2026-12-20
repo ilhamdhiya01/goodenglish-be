@@ -100,7 +100,7 @@ export const GENERATE_SCHEMA = {
 // Tap-a-word lookup for a word that is in neither Kosakata nor the glossary.
 export const lookupInstruction = (level: LevelWire) =>
   `You explain one English word to an Indonesian learner (${LEVEL_TEXT[level]}) who tapped it while reading.
-Return its dictionary form ("lemma", e.g. "went" → "go", "studies" → "study"), a short Indonesian meaning that fits the sentence ("meaning_id", max 8 words, no explanation), and a simple pronunciation guide written with Indonesian spelling, not IPA ("pron", e.g. "kə-MYUT" for commute, "WENT" for went).`;
+Return its dictionary form ("lemma", e.g. "went" → "go", "studies" → "study"), a short Indonesian meaning that fits the sentence ("meaning_id", max 8 words, no explanation), a simple pronunciation guide written with Indonesian spelling, not IPA ("pron", e.g. "kə-MYUT" for commute, "WENT" for went), and, only when the word is used as a verb in the sentence, the past simple and past participle of the lemma ("v2", "v3", e.g. "go" → "went", "gone"; "lift" → "lifted", "lifted"). When it is not a verb there (e.g. "take the lift"), "v2" and "v3" are empty strings.`;
 
 export const LOOKUP_SCHEMA = {
   type: 'object',
@@ -108,6 +108,8 @@ export const LOOKUP_SCHEMA = {
     lemma: { type: 'string' },
     meaning_id: { type: 'string' },
     pron: { type: 'string' },
+    v2: { type: 'string' },
+    v3: { type: 'string' },
   },
-  required: ['lemma', 'meaning_id', 'pron'],
+  required: ['lemma', 'meaning_id', 'pron', 'v2', 'v3'],
 } as const;

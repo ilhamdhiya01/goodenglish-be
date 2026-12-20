@@ -297,7 +297,13 @@ describe('ReadingService', () => {
 describe('WordLookupService', () => {
   const lookupAnswer = () =>
     Promise.resolve(
-      JSON.stringify({ lemma: 'Go', meaning_id: 'pergi', pron: 'gou' }),
+      JSON.stringify({
+        lemma: 'Go',
+        meaning_id: 'pergi',
+        pron: 'gou',
+        v2: 'went',
+        v3: 'gone',
+      }),
     );
 
   it('asks Gemini once on a miss and saves the answer', async () => {
@@ -312,6 +318,8 @@ describe('WordLookupService', () => {
       lemma: 'go',
       meaningId: 'pergi',
       pron: 'gou',
+      v2: 'went',
+      v3: 'gone',
       cached: false,
     });
     expect(gemini.generate).toHaveBeenCalledTimes(1);
@@ -332,9 +340,51 @@ describe('WordLookupService', () => {
           lemma: 'go',
           meaningId: 'pergi',
           pron: 'gou',
+          v2: 'went',
+          v3: 'gone',
         },
       }),
     );
+  });
+
+  it('fills the verb forms of a meaning saved before them, once', async () => {
+    const { lookup, prisma, gemini } = setup(lookupAnswer);
+    const old = {
+      id: 'm1',
+      lemma: 'go',
+      meaningId: 'pergi (dikoreksi admin)',
+      pron: 'gou',
+      v2: null,
+      v3: null,
+    };
+    prisma.wordMeaning.findUnique.mockResolvedValue(old);
+    const res = await lookup.lookup(access(), { word: 'went', level: 'pre' });
+    expect(gemini.generate).toHaveBeenCalledTimes(1);
+    // Only the forms are filled: an admin's meaning is kept.
+    expect(prisma.wordMeaning.update).toHaveBeenCalledWith({
+      where: { id: 'm1' },
+      data: { v2: 'went', v3: 'gone' },
+    });
+    expect(res).toMatchObject({
+      meaningId: 'pergi (dikoreksi admin)',
+      v2: 'went',
+      v3: 'gone',
+      cached: true,
+    });
+  });
+
+  it('does not ask again for a word that is not a verb there', async () => {
+    const { lookup, prisma, gemini } = setup(lookupAnswer);
+    prisma.wordMeaning.findUnique.mockResolvedValue({
+      lemma: 'lift',
+      meaningId: 'elevator',
+      pron: 'lift',
+      v2: '',
+      v3: '',
+    });
+    const res = await lookup.lookup(access(), { word: 'lift', level: 'pre' });
+    expect(gemini.generate).not.toHaveBeenCalled();
+    expect(res).toMatchObject({ v2: '', v3: '', cached: true });
   });
 
   it('serves the cache without Gemini or rate limit', async () => {

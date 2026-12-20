@@ -373,6 +373,10 @@ model WordMeaning {
   lemma     String   @db.VarChar(60)
   meaningId String   @db.VarChar(200)
   pron      String   @default("") @db.VarChar(80)
+  // Past simple / past participle when the word is a verb in that sentence
+  // ("" = not a verb there; null = asked before forms existed).
+  v2        String?  @db.VarChar(60)
+  v3        String?  @db.VarChar(60)
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
