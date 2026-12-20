@@ -1,7 +1,12 @@
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 
-import { chatInstruction, contextBlock, withCardContext } from './ai.prompts';
+import {
+  cardLine,
+  chatInstruction,
+  contextBlock,
+  withCardContext,
+} from './ai.prompts';
 import { AiContextDto } from './dto/ai-context.dto';
 
 describe('contextBlock', () => {
@@ -56,5 +61,36 @@ describe('withCardContext', () => {
 
   it("tells the spelling check that the card line isn't the learner's", () => {
     expect(chatInstruction()).toContain('[Konteks aplikasi');
+  });
+});
+
+describe('the card example', () => {
+  const card = {
+    word: 'settle',
+    meaning: 'menyelesaikan (masalah)',
+    wordType: 'kata kerja',
+    example: 'They settled the dispute out of court.',
+    exampleId: 'Mereka menyelesaikan sengketa itu di luar pengadilan.',
+  };
+
+  it('goes into the system instruction with the sense to explain first', () => {
+    const block = contextBlock(card);
+    expect(block).toContain('Contoh di kartu: They settled the dispute');
+    expect(block).toContain('Mereka menyelesaikan sengketa');
+    expect(block).toContain('kata kerja');
+    expect(block).toContain('arti yang dipakai di contoh kartu');
+  });
+
+  it("goes into the line before the learner's message", () => {
+    const line = cardLine(card);
+    expect(line).toContain('They settled the dispute out of court.');
+    expect(line).toContain('kata kerja');
+  });
+
+  it('is length-capped like the other card fields', () => {
+    const long = plainToInstance(AiContextDto, { example: 'a'.repeat(301) });
+    expect(validateSync(long).map((e) => e.property)).toEqual(['example']);
+    const ok = plainToInstance(AiContextDto, card);
+    expect(validateSync(ok)).toEqual([]);
   });
 });

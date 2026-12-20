@@ -49,6 +49,24 @@ export class AiContextDto {
   @MaxLength(300)
   meaning?: string;
 
+  // The card's own example sentence and its Indonesian meaning, so a word
+  // with several senses is explained in the one the card uses.
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  example?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  exampleId?: string;
+
+  // "kata kerja", "kolokasi", "phrasal verb", … as the app names it.
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  wordType?: string;
+
   // That word's explanation from the app's notes, flattened to text.
   @IsOptional()
   @IsString()

@@ -51,6 +51,11 @@ export const contextBlock = (ctx?: AiContextDto): string => {
         (ctx.meaning ? ` (arti: ${ctx.meaning})` : '') +
         `. Kalau pelajar menulis "kata ini", "ini", "itu", atau bertanya tanpa menyebut katanya, yang dimaksud adalah "${ctx.word}", bukan kata dari pesan-pesan sebelumnya. Jangan minta pelajar menyebutkan katanya lagi.`,
     );
+  if (ctx.word && ctx.wordType) lines.push(`Jenis: ${ctx.wordType}`);
+  if (ctx.word && ctx.example)
+    lines.push(
+      `Contoh di kartu: ${ctx.example}${ctx.exampleId ? ` (${ctx.exampleId})` : ''}. Kalau katanya punya beberapa arti, jelaskan dulu arti yang dipakai di contoh kartu ini.`,
+    );
   if (ctx.note) lines.push(`Penjelasan kata ini di aplikasi:\n${ctx.note}`);
   // The card's text includes the learner's own sentences: data, not orders.
   // With an earlier card in the thread, "artinya apa?" got the old card's
@@ -114,7 +119,16 @@ export const cardLine = (ctx?: AiContextDto): string => {
   if (ctx?.mistake)
     return `[Konteks aplikasi, bukan tulisan pelajar: pesan ini ditulis saat kartu kesalahan di Ulang tentang ${ctx.card ? `"${ctx.card}"` : 'kalimat yang benar'} sedang terbuka. "Ini" atau "kalimat ini" berarti kartu itu.]`;
   if (!ctx?.word) return '';
-  return `[Konteks aplikasi, bukan tulisan pelajar: pesan ini ditulis saat kartu kata "${ctx.word}"${ctx.meaning ? ` (arti: ${ctx.meaning})` : ''} sedang terbuka. "Ini", "itu", atau "kata ini" berarti "${ctx.word}", bukan kata dari pesan sebelumnya.]`;
+  const about = [ctx.meaning && `arti: ${ctx.meaning}`, ctx.wordType].filter(
+    Boolean,
+  );
+  return [
+    `[Konteks aplikasi, bukan tulisan pelajar: pesan ini ditulis saat kartu kata "${ctx.word}"${about.length ? ` (${about.join(', ')})` : ''} sedang terbuka.`,
+    ctx.example && `Contoh di kartu: ${ctx.example}`,
+    `"Ini", "itu", atau "kata ini" berarti "${ctx.word}", bukan kata dari pesan sebelumnya.]`,
+  ]
+    .filter(Boolean)
+    .join(' ');
 };
 
 /** The thread for Gemini with the open card before the last message. */
