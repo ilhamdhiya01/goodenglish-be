@@ -11,7 +11,7 @@ import { Menu } from '../../generated/prisma/enums';
 import { AiConversationsService } from './ai-conversations.service';
 import { AiQuotaService } from './ai-quota.service';
 import { AiRouterService } from './ai-router.service';
-import { chatInstruction } from './ai.prompts';
+import { chatInstruction, withCardContext } from './ai.prompts';
 import { ChatDto, MAX_QUESTION_CHARS } from './dto/chat.dto';
 
 // Every thinking token adds latency and cost. Chat answers are short
@@ -78,7 +78,7 @@ export class AiService {
       // Gemini first; the router hands over to Ollama when Gemini fails.
       stream = await this.ai.stream(
         {
-          contents,
+          contents: withCardContext(contents, dto.context),
           config: {
             systemInstruction: chatInstruction(dto.context),
             maxOutputTokens: 2048,
