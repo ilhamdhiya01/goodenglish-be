@@ -402,6 +402,33 @@ model WordNoteShared {
   @@map("word_notes")
 }
 
+// A word an admin added from Bacaan for every learner of a level ("Dari
+// bacaan" in Kosakata). Not part of the level's cards: it counts for no
+// total, exam or practice. Its explanation is the word_notes row of the same
+// lemma, meaning and level, read when listed (so an admin's fix shows).
+model SharedWord {
+  id        String   @id @default(cuid())
+  level     Level
+  // Kosakata type: w, col, pv, ex, st, cj.
+  type      String   @db.VarChar(4)
+  en        String   @db.VarChar(60)
+  pron      String   @default("") @db.VarChar(80)
+  meaningId String   @db.VarChar(200)
+  // The sentence it was found in.
+  example   String   @default("") @db.VarChar(400)
+  v2        String   @default("") @db.VarChar(60)
+  v3        String   @default("") @db.VarChar(60)
+  // e.g. "Bacaan: A busy Monday".
+  source    String   @default("") @db.VarChar(200)
+  createdBy String   @default("") @db.VarChar(100)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@unique([level, en, meaningId])
+  @@index([level])
+  @@map("shared_words")
+}
+
 // "Rencana": what a level's week practises, filled in by the admin. Weeks
 // without a row fall back in the app (Bertanya; scenarios in turn).
 model RencanaMinggu {
