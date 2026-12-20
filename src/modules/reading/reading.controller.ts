@@ -19,6 +19,8 @@ import {
 } from './dto/reading.dto';
 import { ReadingService } from './reading.service';
 import { WordLookupService } from './word-lookup.service';
+import { WordNoteService } from './word-note.service';
+import { WordNoteRequestDto, WordNoteResultDto } from './dto/word-note.dto';
 
 // Learners: published texts of one allowed level, and tap-a-word meanings.
 @Controller('reading')
@@ -27,6 +29,7 @@ export class ReadingController {
   constructor(
     private readonly reading: ReadingService,
     private readonly words: WordLookupService,
+    private readonly notes: WordNoteService,
   ) {}
 
   @Get('texts')
@@ -46,5 +49,16 @@ export class ReadingController {
     @Body() dto: LookupDto,
   ): Promise<LookupResultDto> {
     return this.words.lookup(access, dto);
+  }
+
+  // "Simpan ke Ulang": the saved word's explanation (Gemini once, shared).
+  @Post('word-note')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Word note retrieved')
+  wordNote(
+    @CurrentAccess() access: AccessContext,
+    @Body() dto: WordNoteRequestDto,
+  ): Promise<WordNoteResultDto> {
+    return this.notes.note(access, dto);
   }
 }
