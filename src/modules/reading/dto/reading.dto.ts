@@ -225,6 +225,17 @@ export class UpdateWordMeaningDto {
   @IsString()
   @MaxLength(80)
   pron?: string;
+
+  // "" = not a verb in that sentence.
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  v2?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  v3?: string;
 }
 
 export class WordMeaningDto {
@@ -236,6 +247,9 @@ export class WordMeaningDto {
   lemma!: string;
   meaningId!: string;
   pron!: string;
+  /** "" = not a verb there, or asked before forms existed. */
+  v2!: string;
+  v3!: string;
   createdAt!: Date;
   updatedAt!: Date;
 
@@ -249,6 +263,9 @@ export class LookupResultDto {
   lemma!: string;
   meaningId!: string;
   pron!: string;
+  /** Past simple / past participle when a verb in that sentence, else "". */
+  v2!: string;
+  v3!: string;
   cached!: boolean;
 
   constructor(o: LookupResultDto) {

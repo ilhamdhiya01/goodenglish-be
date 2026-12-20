@@ -46,6 +46,8 @@ const toDto = (m: WordMeaning) =>
     lemma: m.lemma,
     meaningId: m.meaningId,
     pron: m.pron,
+    v2: m.v2 ?? '',
+    v3: m.v3 ?? '',
     createdAt: m.createdAt,
     updatedAt: m.updatedAt,
   });
@@ -81,11 +83,18 @@ export class WordLookupService {
       where: { word_level_ctx: { word, level, ctx } },
     });
     if (hit) {
+      // Saved before verb forms existed: ask once for the forms only, so an
+      // admin's corrected meaning stays.
+      const forms =
+        hit.v2 === null && this.limiter.take(access.tokenId)
+          ? await this.fillForms(hit.id, dto.level, word, sentence)
+          : { v2: hit.v2 ?? '', v3: hit.v3 ?? '' };
       return new LookupResultDto({
         word,
         lemma: hit.lemma,
         meaningId: hit.meaningId,
         pron: hit.pron,
+        ...forms,
         cached: true,
       });
     }
@@ -104,6 +113,8 @@ export class WordLookupService {
           lemma: any.lemma,
           meaningId: any.meaningId,
           pron: any.pron,
+          v2: any.v2 ?? '',
+          v3: any.v3 ?? '',
           cached: true,
         });
       throw new HttpException(
@@ -111,10 +122,32 @@ export class WordLookupService {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
-    let found: ReturnType<typeof parseLookup>;
+    const found = await this.ask(dto.level, word, sentence);
+    // upsert: two learners may tap the same new word at once.
+    const saved = await this.prisma.wordMeaning.upsert({
+      where: { word_level_ctx: { word, level, ctx } },
+      create: { word, level, ctx, sentence: sentence.slice(0, 400), ...found },
+      update: {},
+    });
+    return new LookupResultDto({
+      word,
+      lemma: saved.lemma,
+      meaningId: saved.meaningId,
+      pron: saved.pron,
+      v2: saved.v2 ?? '',
+      v3: saved.v3 ?? '',
+      cached: false,
+    });
+  }
+
+  private async ask(
+    level: LookupDto['level'],
+    word: string,
+    sentence: string,
+  ): Promise<ReturnType<typeof parseLookup>> {
     try {
       const raw = await this.gemini.generate(
-        lookupInstruction(dto.level),
+        lookupInstruction(level),
         [
           {
             role: 'user',
@@ -133,23 +166,30 @@ export class WordLookupService {
           timeoutMs: 30_000,
         },
       );
-      found = parseLookup(raw);
+      return parseLookup(raw);
     } catch (err) {
       throw this.gemini.failed(err);
     }
-    // upsert: two learners may tap the same new word at once.
-    const saved = await this.prisma.wordMeaning.upsert({
-      where: { word_level_ctx: { word, level, ctx } },
-      create: { word, level, ctx, sentence: sentence.slice(0, 400), ...found },
-      update: {},
-    });
-    return new LookupResultDto({
-      word,
-      lemma: saved.lemma,
-      meaningId: saved.meaningId,
-      pron: saved.pron,
-      cached: false,
-    });
+  }
+
+  // The verb forms of a meaning saved before they existed. On failure the
+  // meaning is still served, without forms, and asked again next time.
+  private async fillForms(
+    id: string,
+    level: LookupDto['level'],
+    word: string,
+    sentence: string,
+  ): Promise<{ v2: string; v3: string }> {
+    try {
+      const { v2, v3 } = await this.ask(level, word, sentence);
+      await this.prisma.wordMeaning.update({
+        where: { id },
+        data: { v2, v3 },
+      });
+      return { v2, v3 };
+    } catch {
+      return { v2: '', v3: '' };
+    }
   }
 
   // Admin › Bacaan › Arti kata: the saved meanings, newest first.
@@ -181,6 +221,8 @@ export class WordLookupService {
           ? { meaningId: dto.meaningId.trim() }
           : {}),
         ...(dto.pron !== undefined ? { pron: dto.pron.trim() } : {}),
+        ...(dto.v2 !== undefined ? { v2: dto.v2.trim().toLowerCase() } : {}),
+        ...(dto.v3 !== undefined ? { v3: dto.v3.trim().toLowerCase() } : {}),
       },
     });
     return toDto(row);

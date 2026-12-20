@@ -373,11 +373,33 @@ model WordMeaning {
   lemma     String   @db.VarChar(60)
   meaningId String   @db.VarChar(200)
   pron      String   @default("") @db.VarChar(80)
+  // Past simple / past participle when the word is a verb in that sentence
+  // ("" = not a verb there; null = asked before forms existed).
+  v2        String?  @db.VarChar(60)
+  v3        String?  @db.VarChar(60)
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
   @@unique([word, level, ctx])
   @@map("word_meanings")
+}
+
+// Explanation of a word a learner saved from Bacaan, written by Gemini once
+// per (lemma, meaning, level) and shared by every learner. needsNote=false:
+// Gemini judged the word plain enough without one (note stays null).
+model WordNoteShared {
+  id        String   @id @default(cuid())
+  lemma     String   @db.VarChar(60)
+  meaningId String   @db.VarChar(200)
+  level     Level
+  needsNote Boolean
+  // { core, forms: [en, id][], use: [en, id][], traps: [wrong, right, why][] }
+  note      Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@unique([lemma, meaningId, level])
+  @@map("word_notes")
 }
 
 // "Rencana": what a level's week practises, filled in by the admin. Weeks

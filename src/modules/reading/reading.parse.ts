@@ -288,5 +288,48 @@ export const parseLookup = (raw: string | undefined) => {
   const meaningId = str(o.meaning_id).slice(0, 200);
   const pron = str(o.pron).slice(0, 80);
   if (!lemma || !meaningId) throw new Error('Malformed lookup');
-  return { lemma, meaningId, pron };
+  // Both or neither: one form alone is not a verb's forms.
+  const v2 = str(o.v2).trim().toLowerCase().slice(0, 60);
+  const v3 = str(o.v3).trim().toLowerCase().slice(0, 60);
+  const verb = !!v2 && !!v3;
+  return { lemma, meaningId, pron, v2: verb ? v2 : '', v3: verb ? v3 : '' };
+};
+
+export interface WordNoteBody {
+  core: string;
+  forms: [string, string][];
+  use: [string, string][];
+  traps: [string, string, string][];
+}
+
+const pairs = (v: unknown, max: number): [string, string][] =>
+  (Array.isArray(v) ? v : [])
+    .map((x) => obj(x))
+    .map((x): [string, string] => [
+      str(x.en).trim().slice(0, 200),
+      str(x.id).trim().slice(0, 200),
+    ])
+    .filter(([en, id]) => en && id)
+    .slice(0, max);
+
+/** A word explanation from Gemini, or from an admin's edit (same shape). */
+export const parseWordNote = (
+  raw: unknown,
+): { needsNote: boolean; note: WordNoteBody | null } => {
+  const o = obj(typeof raw === 'string' ? JSON.parse(raw) : raw);
+  const core = str(o.core).trim().slice(0, 1200);
+  if (o.needs_note !== true || !core) return { needsNote: false, note: null };
+  const traps = (Array.isArray(o.traps) ? o.traps : [])
+    .map((x) => obj(x))
+    .map((x): [string, string, string] => [
+      str(x.wrong).trim().slice(0, 200),
+      str(x.right).trim().slice(0, 200),
+      str(x.why).trim().slice(0, 200),
+    ])
+    .filter(([w, r]) => w && r && w !== r)
+    .slice(0, 2);
+  return {
+    needsNote: true,
+    note: { core, forms: pairs(o.forms, 4), use: pairs(o.use, 3), traps },
+  };
 };

@@ -198,7 +198,30 @@ describe('parseLookup', () => {
       parseLookup(
         JSON.stringify({ lemma: ' Go ', meaning_id: 'pergi', pron: 'gou' }),
       ),
-    ).toEqual({ lemma: 'go', meaningId: 'pergi', pron: 'gou' });
+    ).toEqual({ lemma: 'go', meaningId: 'pergi', pron: 'gou', v2: '', v3: '' });
+    expect(
+      parseLookup(
+        JSON.stringify({
+          lemma: 'lift',
+          meaning_id: 'mengangkat',
+          pron: 'lift',
+          v2: ' Lifted ',
+          v3: 'lifted',
+        }),
+      ),
+    ).toMatchObject({ v2: 'lifted', v3: 'lifted' });
+    // Half a pair is no pair.
+    expect(
+      parseLookup(
+        JSON.stringify({
+          lemma: 'x',
+          meaning_id: 'y',
+          pron: '',
+          v2: 'a',
+          v3: '',
+        }),
+      ),
+    ).toMatchObject({ v2: '', v3: '' });
     expect(() => parseLookup(JSON.stringify({ lemma: 'go' }))).toThrow();
   });
 });
