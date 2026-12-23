@@ -199,8 +199,33 @@ model TokenSession {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
+  pushSubscriptions PushSubscription[]
+
   @@index([accessTokenId])
   @@map("token_sessions")
+}
+
+// "Pengingat belajar": a browser that agreed to push notifications, tied to
+// the session that asked. Signing out or resetting devices (revokedAt) ends
+// it; a session that only expired does not, or the reminder would go quiet
+// just when the learner stays away.
+model PushSubscription {
+  id          String       @id @default(cuid())
+  sessionId   String
+  session     TokenSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  // Push service URL of this browser, with the keys that encrypt for it.
+  endpoint    String       @unique @db.VarChar(1024)
+  p256dh      String       @db.VarChar(200)
+  auth        String       @db.VarChar(100)
+  // Hour to remind (0–23) in the token's time zone.
+  hour        Int
+  // Learning day of the last reminder: at most one a day.
+  lastSentDay Int?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([sessionId])
+  @@map("push_subscriptions")
 }
 
 model ProgressDoc {
