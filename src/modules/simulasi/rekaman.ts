@@ -1,0 +1,71 @@
+import {
+  type CanActivate,
+  type ExecutionContext,
+  HttpException,
+  HttpStatus,
+  Injectable,
+} from '@nestjs/common';
+import type { Request } from 'express';
+
+// Limits for the recordings of one IELTS Speaking test. They are only passed
+// through to Gemini: never stored, never logged.
+
+export type PartSpeaking = 1 | 2 | 3;
+
+/** Longest answer per part, in seconds, and how many questions it can have. */
+export const DETIK_MAKS: Record<PartSpeaking, number> = {
+  1: 30,
+  2: 120,
+  3: 60,
+};
+export const SOAL_MAKS: Record<PartSpeaking, number> = { 1: 9, 2: 1, 3: 5 };
+export const REKAMAN_MAKS = 15;
+/** Recorders stop a little late. */
+export const TOLERANSI_DETIK = 2;
+
+// Browsers record at 32–160 kbit/s (Safari the most). 256 kbit/s leaves room
+// and still ties a file's size to how long the answer may be.
+const BYTE_PER_DETIK = 32_000;
+export const byteMaks = (part: PartSpeaking) =>
+  DETIK_MAKS[part] * BYTE_PER_DETIK + 100_000;
+
+/** All recordings together. In base64 this is 16 MB, below the 20 MB Gemini
+ * takes in one request. */
+export const TOTAL_BYTE_MAKS = 12_000_000;
+// Plus the questions and the multipart framing.
+const BADAN_BYTE_MAKS = TOTAL_BYTE_MAKS + 200_000;
+
+export const galatRekaman = (status: number, message: string) =>
+  new HttpException({ field: 'rekaman', message }, status);
+
+/** What the file really is, by its first bytes: the browser's own label can be
+ * missing or wrong. null = not a recording we accept. */
+export const jenisAudio = (b: Buffer): string | null => {
+  if (b.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])))
+    return 'audio/webm';
+  if (b.subarray(0, 4).toString('latin1') === 'OggS') return 'audio/ogg';
+  if (b.subarray(4, 8).toString('latin1') === 'ftyp') return 'audio/m4a';
+  return null;
+};
+
+/** Turns an oversized upload away before multer puts it in memory: multer has
+ * a limit per file, not for all files together. */
+@Injectable()
+export class BatasUnggahGuard implements CanActivate {
+  canActivate(ctx: ExecutionContext): boolean {
+    const panjang = ctx.switchToHttp().getRequest<Request>().headers[
+      'content-length'
+    ];
+    if (!panjang)
+      throw galatRekaman(
+        HttpStatus.LENGTH_REQUIRED,
+        'simulasi_length_required',
+      );
+    if (Number(panjang) > BADAN_BYTE_MAKS)
+      throw galatRekaman(
+        HttpStatus.PAYLOAD_TOO_LARGE,
+        'simulasi_audio_too_large',
+      );
+    return true;
+  }
+}
