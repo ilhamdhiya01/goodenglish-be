@@ -138,6 +138,7 @@ export class PengingatService
       const status = e instanceof WebPushError ? e.statusCode : 0;
       // The browser dropped it (permission taken back, app removed).
       if (status === 404 || status === 410) {
+        this.logger.log(`push subscription gone (${status}), removed`);
         await this.prisma.pushSubscription.deleteMany({
           where: { id: sub.id },
         });
