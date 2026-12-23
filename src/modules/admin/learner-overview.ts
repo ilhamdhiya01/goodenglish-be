@@ -15,7 +15,7 @@ const num = (v: unknown) =>
 
 /** Blocks / steps of Rencana done that day: { b1, b2, b3 } on old days,
  * { v2, s, ulang, kata, … } on new ones (v2 and s are markers, not steps). */
-const blocksOn = (planDays: Obj, d: number) =>
+export const blocksOn = (planDays: Obj, d: number) =>
   Object.entries(obj(planDays[String(d)])).filter(
     ([k, v]) => k !== 'v2' && k !== 's' && v,
   ).length;
