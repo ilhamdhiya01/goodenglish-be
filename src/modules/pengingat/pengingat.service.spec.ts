@@ -89,6 +89,7 @@ describe('PutPengingatDto', () => {
   it('accepts the push services of the browsers', () => {
     for (const endpoint of [
       FCM,
+      'https://jmt17.google.com/fcm/send/abc:123',
       'https://updates.push.services.mozilla.com/wpush/v2/gAAA',
       'https://web.push.apple.com/QGx',
       'https://wns2-sg2p.notify.windows.com/w/?token=B%3d',
@@ -102,6 +103,7 @@ describe('PutPengingatDto', () => {
       'https://db:5432/',
       'https://127.0.0.1/x',
       'https://fcm.googleapis.com.evil.io/x',
+      'https://evilgoogle.com/x',
       'https://fcm.googleapis.com@evil.io/x',
       'https://evil.io/fcm.googleapis.com/x',
     ])

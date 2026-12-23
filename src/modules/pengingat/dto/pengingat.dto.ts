@@ -11,9 +11,10 @@ import {
 
 // The server posts to this URL, so only the browsers' own push services are
 // accepted (Chrome/Edge/Android, Firefox, Safari, old Edge): never an
-// address inside the Compose network.
+// address inside the Compose network. Google uses more than one host
+// (fcm.googleapis.com, jmt17.google.com).
 const PUSH_SERVICE =
-  /^https:\/\/(fcm\.googleapis\.com|[a-z0-9.-]+\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\/[^\s\\]+$/;
+  /^https:\/\/([a-z0-9.-]+\.google(?:apis)?\.com|[a-z0-9.-]+\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\/[^\s\\]+$/;
 const BASE64URL = /^[A-Za-z0-9_-]+={0,2}$/;
 
 export class PushKeysDto {
