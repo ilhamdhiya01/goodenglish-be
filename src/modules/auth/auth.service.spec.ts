@@ -56,9 +56,11 @@ const setup = (token: unknown, activeSessions = 0) => {
     signAsync: jest.fn().mockResolvedValue('signed.jwt'),
     verifyAsync: jest.fn(),
   };
-  const config = { getOrThrow: jest.fn().mockReturnValue(30) };
+  const config = {
+    getOrThrow: jest.fn<unknown, [string]>().mockReturnValue(30),
+  };
   const service = new AuthService(prisma as any, jwt as any, config as any);
-  return { service, prisma, tx, jwt };
+  return { service, prisma, tx, jwt, config };
 };
 
 describe('AuthService session', () => {
@@ -66,6 +68,19 @@ describe('AuthService session', () => {
     const { service } = setup(makeToken({ timeZone: 'Asia/Jayapura' }));
     const res = await service.redeem(PLAIN, 'Chrome');
     expect(res.session.timeZone).toBe('Asia/Jayapura');
+  });
+
+  it('hands the app the push key for "Pengingat belajar"', async () => {
+    const { service, config } = setup(makeToken());
+    config.getOrThrow.mockImplementation((k: string) =>
+      k === 'push.publicKey' ? 'BKey' : 30,
+    );
+    const res = await service.redeem(PLAIN, 'Chrome');
+    expect(res.session.pushKey).toBe('BKey');
+    expect(
+      service.toSessionDto({ menus: [], levels: [], role: 'LEARNER' } as never)
+        .pushKey,
+    ).toBe('BKey');
   });
 
   it('tells the app whether the next level needs the exam', async () => {

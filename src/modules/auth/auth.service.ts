@@ -42,6 +42,10 @@ export class AuthService {
     return this.configService.getOrThrow<number>('session.days');
   }
 
+  private get pushKey(): string {
+    return this.configService.getOrThrow<string>('push.publicKey');
+  }
+
   /**
    * Exchanges a plaintext access token for a device session. `currentJwt` is
    * the cookie this browser already has, if any: re-entering the same token
@@ -210,6 +214,7 @@ export class AuthService {
         timeZone: token.timeZone,
         googleEmail: token.googleEmail,
         googlePicture: token.googlePicture,
+        pushKey: this.pushKey,
       }),
     };
   }
@@ -233,6 +238,7 @@ export class AuthService {
       timeZone: access.timeZone,
       googleEmail: access.googleEmail,
       googlePicture: access.googlePicture,
+      pushKey: this.pushKey,
     });
   }
 

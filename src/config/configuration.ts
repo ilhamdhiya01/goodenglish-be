@@ -22,6 +22,13 @@ export default () => ({
     clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? '',
     redirectUri: process.env.GOOGLE_REDIRECT_URI ?? '',
   },
+  // "Pengingat belajar" (web push). Off unless both keys are set.
+  push: {
+    publicKey: process.env.VAPID_PRIVATE_KEY
+      ? (process.env.VAPID_PUBLIC_KEY ?? '')
+      : '',
+    privateKey: process.env.VAPID_PRIVATE_KEY ?? '',
+  },
   // 64 hex chars; encrypts secrets stored in the DB (the Gemini API key).
   encryptionKey: process.env.ENCRYPTION_KEY ?? '',
   ai: {

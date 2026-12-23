@@ -23,6 +23,9 @@ export class SessionDto {
   // Its profile photo URL: the avatar; null = show the initial.
   googlePicture!: string | null;
 
+  // Public key for "Pengingat belajar" push subscriptions; '' = feature off.
+  pushKey!: string;
+
   constructor(partial: Partial<SessionDto>) {
     Object.assign(this, partial);
   }
