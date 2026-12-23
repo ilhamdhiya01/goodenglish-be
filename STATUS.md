@@ -20,6 +20,8 @@ Backend NestJS + PostgreSQL untuk goodenglish.my.id, dengan service `stt` dan `t
 - **Pengingat belajar.** Jadi: simpan langganan, kirim tiap 5 menit, FE sudah di `main`. Kurang: `VAPID_*` di `.env` VPS dan uji di HP Android/iPhone asli (perlu dikonfirmasi). File: `src/modules/pengingat/`.
 - **Overhaul per menu.** Rencana selesai di sisi BE. Berikutnya **Ulang**, sebagian besar di FE. File: `src/modules/rencana/`, `src/modules/laporan/`, `src/common/rencana.config.ts`.
 
+- **Simulasi tes** (branch `feat/simulasi-tes`). Jadi: menu `SIMULASI` dan progress key `simulasi`, dengan dua migrasi (`20261223100000_simulasi`, `20261223100100_simulasi_menu`) yang juga membuka menunya untuk semua token lama. Baru dijalankan di database lokal. Kurang: endpoint penilaian Writing dan Speaking (Tahap 3b). BE harus dirilis sebelum FE. Rencana lengkap ada di FE, `docs/simulasi-tes/RENCANA.md`.
+
 ## Berikutnya
 
 1. Pastikan pengingat benar-benar terkirim di produksi.

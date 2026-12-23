@@ -11,6 +11,7 @@ Tanda yang dipakai: **BREAKING** (FE harus ikut berubah), `[endpoint]`, `[databa
 ### Ditambahkan
 
 - Dokumentasi `CHANGELOG.md` dan `STATUS.md`, beserta aturan pembaruannya di `CLAUDE.md`. Keduanya dikecualikan dari aturan `*.md` di `.gitignore`.
+- `[database]` Menu `SIMULASI` dan progress key `simulasi` untuk Simulasi tes. Migrasinya membuka menu ini untuk semua token yang sudah ada.
 
 ## 2026-12-23
 
