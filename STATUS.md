@@ -1,0 +1,53 @@
+# Status goodenglish-be
+
+**Terakhir diperbarui:** 2026-12-23 · branch `main` · commit `fb5ceb8`
+
+## Ringkasan
+
+Backend NestJS + PostgreSQL untuk goodenglish.my.id, dengan service `stt` dan `tts` di VPS yang sama. Pekerjaan terakhir masuk `main` lewat PR #26, dan endpoint pengingat sudah ada di produksi. Typecheck bersih dan 332 unit test lulus (2026-12-23, lokal).
+
+## Selesai (terbaru)
+
+- Pengingat belajar lewat push, dari sisi kode (23 Des).
+- Kata bersama dari Bacaan dan penjelasan kata oleh AI (20 Des).
+- Level Advanced/C1 dan satu patokan CEFR untuk semua prompt (19 Des).
+- Masuk dengan Google (18 Des) dan suara Kokoro dari server (17 Des).
+- Bacaan dan Menyimak harian per level dan tujuan belajar (14–16 Des).
+- Dasar Rencana untuk semua level: peta minggu, laporan aktivitas, cek kalimat (19–20 Nov).
+
+## Sedang dikerjakan
+
+- **Pengingat belajar.** Jadi: simpan langganan, kirim tiap 5 menit, FE sudah di `main`. Kurang: `VAPID_*` di `.env` VPS dan uji di HP Android/iPhone asli (perlu dikonfirmasi). File: `src/modules/pengingat/`.
+- **Overhaul per menu.** Rencana selesai di sisi BE. Berikutnya **Ulang**, sebagian besar di FE. File: `src/modules/rencana/`, `src/modules/laporan/`, `src/common/rencana.config.ts`.
+
+## Berikutnya
+
+1. Pastikan pengingat benar-benar terkirim di produksi.
+2. Jalankan `pnpm test` di CI.
+3. Tentukan apakah kata bersama perlu menyimpan konteks (benda/kerja/sifat) untuk Ulang.
+4. Baca data `web_vitals` untuk memilih perbaikan kecepatan.
+
+## Masalah dan hambatan
+
+- **Materi AI terbit tanpa ditinjau.** Bacaan dan Menyimak harian dibuat langsung `PUBLISHED`; admin hanya bisa mengubah, menyembunyikan, atau menghapus sesudahnya. Materi yang salah bisa sempat terbaca pelajar.
+- **CI tidak menjalankan unit test BE**, hanya lint, typecheck, dan build. Push ke `main` langsung deploy.
+- **VPS kecil.** `stt` dan `tts` masing-masing boleh memakai 2 CPU dan 1,5 GB, sedangkan VPS tercatat 2 vCPU / 4 GB. Keduanya bisa berebut CPU.
+- **Konteks kata di Ulang ada di FE, hanya untuk kartu bawaan.** Kata bersama dari admin belum punya: `shared_words.type` hanya membedakan kata, collocation, phrasal verb, dan sejenisnya.
+- Repo belum punya README atau PRD. `src/common/pilot.config.ts` merujuk `GOODENGLISH_PILOT_SPEC.md` yang tidak ada di repo.
+
+## Ketergantungan FE-BE
+
+- Tidak ada endpoint yang ditunggu FE. Semua endpoint BE dipakai FE, kecuali `GET /health` (untuk healthcheck Docker).
+- `grammarTopic` di `/rencana/minggu` masih diterima BE, tetapi tidak lagi dipakai FE.
+- Harus sama di kedua repo: `src/common/tujuan.ts`, `src/common/mistake-categories.ts`, `src/common/rencana.config.ts`, dan id level.
+
+## Keputusan penting
+
+- **Branch lokal `pilot-pre-intermediate` tidak di-merge.** Uji coba Rencana 19 November ini sudah digantikan `rombak-rencana`; disimpan sebagai arsip.
+- **Token adalah identitas pelajar**, tanpa akun terpisah. Google hanya cara masuk ke token yang sudah ada.
+- **Progres hanya rekomendasi, tidak dikunci.** Pengecualian: token dengan "Wajib lulus ujian" (`requireExam`, bawaan mati) tetap mengunci level.
+- **Speech-to-text harus ringan** karena berjalan di CPU: maksimal 60 detik dan 5 MB, satu proses sekaligus, 12 rekaman per menit per token.
+- **Gemini utama, Ollama cadangan.** Materi harian hanya dibuat Gemini karena teksnya terlalu panjang untuk Ollama.
+- **Bacaan dan Menyimak hanya materi minggu berjalan**, supaya materi lama tidak menumpuk.
+- **Materi harian tetap terbit otomatis**, tanpa draft. Materi dibuat tiap hari untuk 5 level × 3 tujuan; jika menunggu tinjauan, pelajar bisa tidak mendapat materi hari itu.
+- **Suara dibuat di server** agar HP lemah tidak terbebani, dengan suara di perangkat sebagai cadangan.

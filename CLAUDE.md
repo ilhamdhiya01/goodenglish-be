@@ -65,6 +65,12 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - Have your own opinion on every request. Before agreeing, check the code and weigh the idea: if it is good, say it is good and why; if it is weak or odd, say so plainly, give your reasons and a better option. Never just agree to please. Always name the costs.
 - Write a task plan only from a final analysis. Finish the analysis first (read the code, check every assumption) and do not write the plan until you are sure the analysis is final.
 
+## 6. STATUS.md dan CHANGELOG.md
+
+- Baca `STATUS.md` sebelum mulai bekerja.
+- Setelah selesai, perbarui `STATUS.md`.
+- Catat di `CHANGELOG.md` hanya jika ada perubahan yang terasa oleh pengguna atau developer.
+
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
