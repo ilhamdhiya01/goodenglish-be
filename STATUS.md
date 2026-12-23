@@ -20,7 +20,7 @@ Backend NestJS + PostgreSQL untuk goodenglish.my.id, dengan service `stt` dan `t
 - **Pengingat belajar.** Jadi: simpan langganan, kirim tiap 5 menit, FE sudah di `main`. Kurang: `VAPID_*` di `.env` VPS dan uji di HP Android/iPhone asli (perlu dikonfirmasi). File: `src/modules/pengingat/`.
 - **Overhaul per menu.** Rencana selesai di sisi BE. Berikutnya **Ulang**, sebagian besar di FE. File: `src/modules/rencana/`, `src/modules/laporan/`, `src/common/rencana.config.ts`.
 
-- **Simulasi tes** (branch `feat/simulasi-tes`). Jadi: menu `SIMULASI` dan progress key `simulasi`, dengan dua migrasi (`20261223100000_simulasi`, `20261223100100_simulasi_menu`) yang juga membuka menunya untuk semua token lama. Baru dijalankan di database lokal. Kurang: endpoint penilaian Writing dan Speaking (Tahap 3b). BE harus dirilis sebelum FE. Rencana lengkap ada di FE, `docs/simulasi-tes/RENCANA.md`.
+- **Simulasi tes** (branch `feat/simulasi-tes`). Jadi: menu `SIMULASI` dan progress key `simulasi`, dengan dua migrasi (`20261223100000_simulasi`, `20261223100100_simulasi_menu`) yang juga membuka menunya untuk semua token lama. Baru dijalankan di database lokal. Endpoint penilaian IELTS Writing dan Speaking (`src/modules/simulasi/`) sudah jadi dan lulus unit test, tetapi belum pernah dicoba ke Gemini sungguhan: key Gemini tidak ada di database lokal. Sampai uji konsistensinya lulus, FE hanya menampilkan komentar tanpa angka band. Sebelum rilis, nginx VPS perlu menerima 13 MB dan menunggu 100 detik di `/api/v1/simulasi/ielts/speaking`. BE harus dirilis sebelum FE. Rencana lengkap ada di FE, `docs/simulasi-tes/RENCANA.md`.
 
 ## Berikutnya
 
