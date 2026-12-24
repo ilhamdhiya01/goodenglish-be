@@ -3,9 +3,11 @@ import { Test } from '@nestjs/testing';
 import type { Server } from 'node:http';
 import request from 'supertest';
 import type { UploadedAudio } from '../stt/stt.service';
+import type { NilaiSpeakingIbtDto } from './dto/nilai-ibt.dto';
 import type { NilaiSpeakingDto } from './dto/nilai-ielts.dto';
+import { NilaiIbtService } from './nilai-ibt.service';
 import { NilaiIeltsService } from './nilai-ielts.service';
-import { byteMaks, TOTAL_BYTE_MAKS } from './rekaman';
+import { byteMaks, byteUntuk, TOTAL_BYTE_MAKS } from './rekaman';
 import { SimulasiController } from './simulasi.controller';
 
 jest.mock('@google/genai', () => ({ ThinkingLevel: {} }));
@@ -27,12 +29,14 @@ describe('SimulasiController', () => {
   let app: INestApplication<Server>;
   const speaking = jest.fn();
   const writing = jest.fn();
+  const ibt = { speaking: jest.fn(), writing: jest.fn() };
 
   beforeAll(async () => {
     const mod = await Test.createTestingModule({
       controllers: [SimulasiController],
       providers: [
         { provide: NilaiIeltsService, useValue: { speaking, writing } },
+        { provide: NilaiIbtService, useValue: ibt },
       ],
     }).compile();
     app = mod.createNestApplication();
@@ -46,6 +50,8 @@ describe('SimulasiController', () => {
   beforeEach(() => {
     speaking.mockReset().mockResolvedValue({ band: 6 });
     writing.mockReset().mockResolvedValue({ band: 6 });
+    ibt.speaking.mockReset().mockResolvedValue({ soal: [] });
+    ibt.writing.mockReset().mockResolvedValue({ nilai: 4 });
   });
 
   const kirim = () =>
@@ -127,5 +133,82 @@ describe('SimulasiController', () => {
     );
     await kirimTulis({ ...isi, tugas: 'task1-umum' }).expect(200);
     await kirimTulis({ ...isi, tugas: 'task2' }).expect(200);
+  });
+
+  describe('TOEFL iBT', () => {
+    const ulang = { jenis: 'ulang', teks: 'The lab is open.', detik: 6 };
+    const wawancara = { jenis: 'wawancara', teks: 'Why?', detik: 40.5 };
+    const SOAL_IBT = JSON.stringify([
+      ...Array<object>(7).fill(ulang),
+      ...Array<object>(4).fill(wawancara),
+    ]);
+    const kirimIbt = () =>
+      request(app.getHttpServer()).post('/simulasi/ibt/speaking');
+
+    it('takes eleven questions and matches the recordings by name', async () => {
+      await kirimIbt()
+        .field('soal', SOAL_IBT)
+        .attach('rekaman11', Buffer.from('sebelas'), 'k.webm')
+        .attach('rekaman2', Buffer.from('dua'), 'b.webm')
+        .expect(200, { soal: [] });
+      const [, dto, files] = ibt.speaking.mock.calls[0] as [
+        unknown,
+        NilaiSpeakingIbtDto,
+        Map<number, UploadedAudio>,
+      ];
+      expect(dto.soal).toHaveLength(11);
+      expect(dto.soal[10]).toEqual(wawancara);
+      expect(files.get(11)?.buffer.toString()).toBe('sebelas');
+      expect(files.get(2)?.buffer.toString()).toBe('dua');
+      expect(files.size).toBe(2);
+      expect(speaking).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['not JSON', 'abc'],
+      ['an unknown kind', JSON.stringify([{ ...ulang, jenis: 'part1' }])],
+      ['without a text', JSON.stringify([{ ...ulang, teks: '' }])],
+      ['with a negative length', JSON.stringify([{ ...ulang, detik: -1 }])],
+      ['an empty list', '[]'],
+      ['twelve in all', JSON.stringify(Array<object>(12).fill(ulang))],
+    ])('refuses questions that are %s', async (_, soal) => {
+      await kirimIbt().field('soal', soal).expect(400);
+      expect(ibt.speaking).not.toHaveBeenCalled();
+    });
+
+    it('refuses too much audio, a far too big file, and a twelfth one', async () => {
+      const res = await kirimIbt()
+        .field('soal', SOAL_IBT)
+        .attach('rekaman1', Buffer.alloc(TOTAL_BYTE_MAKS + 300_000), 'a.webm')
+        .expect(413);
+      expect(res.body).toMatchObject({ message: 'simulasi_audio_too_large' });
+      const satu = await kirimIbt()
+        .field('soal', SOAL_IBT)
+        .attach('rekaman8', Buffer.alloc(byteUntuk(45) + 600_000), 'a.webm')
+        .expect(413);
+      expect(satu.body).toMatchObject({ message: 'File too large' });
+      await kirimIbt()
+        .field('soal', SOAL_IBT)
+        .attach('rekaman12', Buffer.from('x'), 'a.webm')
+        .expect(400);
+      expect(ibt.speaking).not.toHaveBeenCalled();
+    });
+
+    it('takes the two Writing tasks, also without an answer', async () => {
+      const tulis = (isi: object) =>
+        request(app.getHttpServer()).post('/simulasi/ibt/writing').send(isi);
+      const isi = { soal: 'x', jawaban: '' };
+      await tulis({ ...isi, tugas: 'email' }).expect(200, { nilai: 4 });
+      await tulis({ ...isi, tugas: 'discussion' }).expect(200);
+      await tulis({ ...isi, tugas: 'task2' }).expect(400);
+      await tulis({ tugas: 'email', soal: 'x' }).expect(400);
+      await tulis({
+        ...isi,
+        tugas: 'email',
+        jawaban: 'a'.repeat(10_001),
+      }).expect(400);
+      expect(ibt.writing).toHaveBeenCalledTimes(2);
+      expect(writing).not.toHaveBeenCalled();
+    });
   });
 });

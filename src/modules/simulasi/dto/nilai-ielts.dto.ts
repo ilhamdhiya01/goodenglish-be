@@ -1,4 +1,4 @@
-import { plainToInstance, Transform } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -12,9 +12,10 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import type { ContohPerbaikan, NilaiKriteria } from '../nilai';
+import type { ContohPerbaikan, ContohUcapan, NilaiKriteria } from '../nilai';
 import { REKAMAN_MAKS, type PartSpeaking } from '../rekaman';
 import { TUGAS_WRITING, type TugasWriting } from '../rubrik-ielts';
+import { dariJson } from './dari-json';
 
 // One Writing task. `jawaban` may be empty: that is scored as not attempted.
 export class NilaiWritingDto {
@@ -53,19 +54,8 @@ export class SoalSpeakingDto {
   detik!: number;
 }
 
-// Multipart, so the questions arrive as JSON text. Text that isn't JSON is
-// left as it is and fails @IsArray.
-const dariJson = (value: unknown): unknown => {
-  if (typeof value !== 'string') return value;
-  try {
-    return plainToInstance(SoalSpeakingDto, JSON.parse(value) as object[]);
-  } catch {
-    return value;
-  }
-};
-
 export class NilaiSpeakingDto {
-  @Transform(({ value }) => dariJson(value))
+  @Transform(({ value }) => dariJson(SoalSpeakingDto, value))
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(REKAMAN_MAKS)
@@ -89,8 +79,7 @@ export class HasilSpeakingDto {
   /** Average of the four, not rounded. */
   band!: number;
   kriteria!: NilaiKriteria[];
-  /** `nomor`: the question it was said in, from 1. */
-  contoh!: (ContohPerbaikan & { nomor: number }) | null;
+  contoh!: ContohUcapan | null;
 
   constructor(o: HasilSpeakingDto) {
     Object.assign(this, o);

@@ -22,52 +22,76 @@ export interface ContohPerbaikan {
   potongan: Potongan[];
 }
 
+/** `nomor`: the question it was said in, from 1. */
+export type ContohUcapan = ContohPerbaikan & { nomor: number };
+
 const KUTIPAN_MAKS = 600;
 
-const TEKS = { type: 'string' };
+export const TEKS = { type: 'string' };
+const NOMOR = { type: 'integer' };
 
-export const skemaNilai = (rubrik: Rubrik, speaking = false) => {
-  const kriteria = {
-    type: 'object',
-    // Evidence first, so the score follows from it.
-    properties: {
-      bukti: TEKS,
-      band: { type: 'string', enum: [...rubrik.skala] },
-      catatan: TEKS,
-    },
-    required: ['bukti', 'band', 'catatan'],
-  };
-  const ids = rubrik.kriteria.map((k) => k.id);
-  const nomor = { type: 'integer' };
-  const contoh = {
-    ...(speaking ? { nomor } : {}),
+export const objek = (properties: object) => ({
+  type: 'object',
+  properties,
+  required: Object.keys(properties),
+});
+
+export const skemaContoh = (speaking: boolean) =>
+  objek({
+    ...(speaking ? { nomor: NOMOR } : {}),
     kutipan: TEKS,
     perbaikan: TEKS,
-  };
-  const properties = {
-    ...(speaking ? { terdengar: { type: 'array', items: nomor } } : {}),
-    kriteria: {
-      type: 'object',
-      properties: Object.fromEntries(ids.map((id) => [id, kriteria])),
-      required: ids,
-    },
-    contoh: {
-      type: 'object',
-      properties: contoh,
-      required: Object.keys(contoh),
-    },
-  };
-  return { type: 'object', properties, required: Object.keys(properties) };
+  });
+
+export const skemaNilai = (rubrik: Rubrik, speaking = false) => {
+  // Evidence first, so the score follows from it.
+  const kriteria = objek({
+    bukti: TEKS,
+    band: { type: 'string', enum: [...rubrik.skala] },
+    catatan: TEKS,
+  });
+  return objek({
+    ...(speaking ? { terdengar: { type: 'array', items: NOMOR } } : {}),
+    kriteria: objek(
+      Object.fromEntries(rubrik.kriteria.map(({ id }) => [id, kriteria])),
+    ),
+    contoh: skemaContoh(speaking),
+  });
 };
 
 type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj => (v && typeof v === 'object' ? (v as Obj) : {});
-const teks = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+export const obj = (v: unknown): Obj =>
+  v && typeof v === 'object' ? (v as Obj) : {};
+export const teks = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+
+/** The model's answer as an object, or null when it isn't JSON. */
+export const bacaJson = (raw: string | undefined): Obj | null => {
+  try {
+    return obj(JSON.parse(raw ?? ''));
+  } catch {
+    return null;
+  }
+};
+
+export interface ContohModel {
+  nomor: number;
+  kutipan: string;
+  perbaikan: string;
+}
+
+export const bacaContoh = (v: unknown): ContohModel => {
+  const c = obj(v);
+  return {
+    nomor: Number(c.nomor) || 0,
+    kutipan: teks(c.kutipan),
+    perbaikan: teks(c.perbaikan).replace(/\s+/g, ' '),
+  };
+};
 
 export interface JawabanModel {
   kriteria: NilaiKriteria[];
   terdengar: number[];
-  contoh: { nomor: number; kutipan: string; perbaikan: string };
+  contoh: ContohModel;
 }
 
 /** null when a score or a note is missing or off the scale. A bad `contoh`
@@ -76,12 +100,8 @@ export const bacaNilai = (
   raw: string | undefined,
   rubrik: Rubrik,
 ): JawabanModel | null => {
-  let o: Obj;
-  try {
-    o = obj(JSON.parse(raw ?? ''));
-  } catch {
-    return null;
-  }
+  const o = bacaJson(raw);
+  if (!o) return null;
   const isi = obj(o.kriteria);
   const kriteria: NilaiKriteria[] = [];
   for (const { id } of rubrik.kriteria) {
@@ -92,17 +112,12 @@ export const bacaNilai = (
     if (!catatan) return null;
     kriteria.push({ id, band: Number(k.band), catatan });
   }
-  const c = obj(o.contoh);
   return {
     kriteria,
     terdengar: Array.isArray(o.terdengar)
       ? o.terdengar.filter((n): n is number => Number.isInteger(n))
       : [],
-    contoh: {
-      nomor: Number(c.nomor) || 0,
-      kutipan: teks(c.kutipan),
-      perbaikan: teks(c.perbaikan).replace(/\s+/g, ' '),
-    },
+    contoh: bacaContoh(o.contoh),
   };
 };
 
@@ -172,4 +187,20 @@ export const buatContoh = (
     perbaikan,
     potongan: tandaiPerubahan(kutipan, perbaikan),
   };
+};
+
+/** For a written answer the quote must really be in it. */
+export const contohTulisan = (c: ContohModel, jawaban: string) =>
+  jawaban.includes(c.kutipan) ? buatContoh(c.kutipan, c.perbaikan) : null;
+
+/** The quote can't be checked against the audio, only that it comes from one
+ * of these questions (from 1). */
+export const contohUcapan = (
+  c: ContohModel,
+  nomorBoleh: number[],
+): ContohUcapan | null => {
+  const hasil = nomorBoleh.includes(c.nomor)
+    ? buatContoh(c.kutipan, c.perbaikan)
+    : null;
+  return hasil && { ...hasil, nomor: c.nomor };
 };

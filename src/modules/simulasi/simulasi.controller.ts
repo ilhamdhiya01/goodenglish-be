@@ -15,24 +15,64 @@ import { ResponseMessage } from '../../common/decorators/response-message.decora
 import type { AccessContext } from '../../common/types/access-context';
 import type { UploadedAudio } from '../stt/stt.service';
 import {
+  HasilSpeakingIbtDto,
+  HasilWritingIbtDto,
+  NilaiSpeakingIbtDto,
+  NilaiWritingIbtDto,
+} from './dto/nilai-ibt.dto';
+import {
   HasilSpeakingDto,
   HasilWritingDto,
   NilaiSpeakingDto,
   NilaiWritingDto,
 } from './dto/nilai-ielts.dto';
+import { NilaiIbtService } from './nilai-ibt.service';
 import { NilaiIeltsService } from './nilai-ielts.service';
-import { BatasUnggahGuard, byteMaks, REKAMAN_MAKS } from './rekaman';
+import {
+  BATAS_IBT,
+  BatasUnggahGuard,
+  byteMaks,
+  byteUntuk,
+  REKAMAN_MAKS,
+  REKAMAN_MAKS_IBT,
+} from './rekaman';
 
-// rekaman1 … rekaman15: the field name says which question it answers.
-const KOLOM = Array.from({ length: REKAMAN_MAKS }, (_, i) => ({
-  name: `rekaman${i + 1}`,
-  maxCount: 1,
-}));
+type Unggahan = Record<string, UploadedAudio[]> | undefined;
+
+// rekaman1 … rekaman<jumlah>: the field name says which question it answers.
+// Kept in memory only. multer's cap per file is a little higher than the
+// longest answer's, so a slightly-too-big file still gets our own error code.
+const unggahRekaman = (jumlah: number, byteTerbesar: number) =>
+  FileFieldsInterceptor(
+    Array.from({ length: jumlah }, (_, i) => ({
+      name: `rekaman${i + 1}`,
+      maxCount: 1,
+    })),
+    {
+      limits: {
+        fileSize: byteTerbesar + 512_000,
+        files: jumlah,
+        fields: 1,
+        fieldSize: 64_000,
+      },
+    },
+  );
+
+const perSoal = (files: Unggahan) =>
+  new Map(
+    Object.entries(files ?? {}).map(([nama, [file]]) => [
+      Number(nama.slice('rekaman'.length)),
+      file,
+    ]),
+  );
 
 @Controller('simulasi')
 @AccessAuth()
 export class SimulasiController {
-  constructor(private readonly ielts: NilaiIeltsService) {}
+  constructor(
+    private readonly ielts: NilaiIeltsService,
+    private readonly ibt: NilaiIbtService,
+  ) {}
 
   // One Writing task, one quota unit.
   @Post('ielts/writing')
@@ -46,34 +86,44 @@ export class SimulasiController {
   }
 
   // One whole Speaking test, one quota unit. multipart/form-data: `soal`
-  // (JSON text) and `rekaman<n>` for each question that was answered. Kept in
-  // memory only. multer's cap per file is a little higher than the longest
-  // part's, so a slightly-too-big file still gets our own error code.
+  // (JSON text) and `rekaman<n>` for each question that was answered.
   @Post('ielts/speaking')
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('IELTS speaking scored')
   @UseGuards(BatasUnggahGuard)
-  @UseInterceptors(
-    FileFieldsInterceptor(KOLOM, {
-      limits: {
-        fileSize: byteMaks(2) + 512_000,
-        files: REKAMAN_MAKS,
-        fields: 1,
-        fieldSize: 64_000,
-      },
-    }),
-  )
+  @UseInterceptors(unggahRekaman(REKAMAN_MAKS, byteMaks(2)))
   speaking(
     @CurrentAccess() access: AccessContext,
-    @UploadedFiles() files: Record<string, UploadedAudio[]> | undefined,
+    @UploadedFiles() files: Unggahan,
     @Body() dto: NilaiSpeakingDto,
   ): Promise<HasilSpeakingDto> {
-    const perSoal = new Map(
-      Object.entries(files ?? {}).map(([nama, [file]]) => [
-        Number(nama.slice('rekaman'.length)),
-        file,
-      ]),
-    );
-    return this.ielts.speaking(access, dto, perSoal);
+    return this.ielts.speaking(access, dto, perSoal(files));
+  }
+
+  // One Writing task, one quota unit.
+  @Post('ibt/writing')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('TOEFL iBT writing scored')
+  ibtWriting(
+    @CurrentAccess() access: AccessContext,
+    @Body() dto: NilaiWritingIbtDto,
+  ): Promise<HasilWritingIbtDto> {
+    return this.ibt.writing(access, dto);
+  }
+
+  // One whole Speaking test, one quota unit; the same form as IELTS.
+  @Post('ibt/speaking')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('TOEFL iBT speaking scored')
+  @UseGuards(BatasUnggahGuard)
+  @UseInterceptors(
+    unggahRekaman(REKAMAN_MAKS_IBT, byteUntuk(BATAS_IBT.detik.wawancara)),
+  )
+  ibtSpeaking(
+    @CurrentAccess() access: AccessContext,
+    @UploadedFiles() files: Unggahan,
+    @Body() dto: NilaiSpeakingIbtDto,
+  ): Promise<HasilSpeakingIbtDto> {
+    return this.ibt.speaking(access, dto, perSoal(files));
   }
 }
