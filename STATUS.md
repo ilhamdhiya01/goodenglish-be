@@ -1,10 +1,10 @@
 # Status goodenglish-be
 
-**Terakhir diperbarui:** 2026-12-23 · branch `main` · commit `fb5ceb8`
+**Terakhir diperbarui:** 2026-12-24 · branch `feat/simulasi-tes` · commit `1692508`
 
 ## Ringkasan
 
-Backend NestJS + PostgreSQL untuk goodenglish.my.id, dengan service `stt` dan `tts` di VPS yang sama. Pekerjaan terakhir masuk `main` lewat PR #26, dan endpoint pengingat sudah ada di produksi. Typecheck bersih dan 332 unit test lulus (2026-12-23, lokal).
+Backend NestJS + PostgreSQL untuk goodenglish.my.id, dengan service `stt` dan `tts` di VPS yang sama. Pekerjaan terakhir masuk `main` lewat PR #26, dan endpoint pengingat sudah ada di produksi. Typecheck bersih dan 385 unit test lulus (2026-12-24, lokal, branch `feat/simulasi-tes`).
 
 ## Selesai (terbaru)
 
