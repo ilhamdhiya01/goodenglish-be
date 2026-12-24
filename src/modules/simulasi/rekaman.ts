@@ -6,6 +6,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import type { Request } from 'express';
+import { finished } from 'node:stream/promises';
 
 // Limits for the recordings of one IELTS Speaking test. They are only passed
 // through to Gemini: never stored, never logged.
@@ -52,20 +53,24 @@ export const jenisAudio = (b: Buffer): string | null => {
  * a limit per file, not for all files together. */
 @Injectable()
 export class BatasUnggahGuard implements CanActivate {
-  canActivate(ctx: ExecutionContext): boolean {
-    const panjang = ctx.switchToHttp().getRequest<Request>().headers[
-      'content-length'
-    ];
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    const req = ctx.switchToHttp().getRequest<Request>();
+    const panjang = req.headers['content-length'];
     if (!panjang)
       throw galatRekaman(
         HttpStatus.LENGTH_REQUIRED,
         'simulasi_length_required',
       );
-    if (Number(panjang) > BADAN_BYTE_MAKS)
+    if (Number(panjang) > BADAN_BYTE_MAKS) {
+      // Read and drop the body first: answering while the client is still
+      // sending can reset the connection, and then the code never arrives.
+      req.resume();
+      await finished(req).catch(() => undefined);
       throw galatRekaman(
         HttpStatus.PAYLOAD_TOO_LARGE,
         'simulasi_audio_too_large',
       );
+    }
     return true;
   }
 }
