@@ -1,6 +1,7 @@
 import { ConflictException, HttpException } from '@nestjs/common';
 import { ProgressKey } from '../../generated/prisma/enums';
 import type { PrismaService } from '../../common/prisma/prisma.service';
+import { PROGRESS_KEY_WIRE_VALUES, progressKeyToWire } from './progress-keys';
 import { ProgressService } from './progress.service';
 
 jest.mock('../../generated/prisma/client', () => ({ Prisma: {} }));
@@ -55,6 +56,25 @@ describe('ProgressService', () => {
     await expect(service.getOne('t', 'exam')).resolves.toEqual({
       data: null,
       version: null,
+    });
+  });
+
+  it('has a wire name for every key in the database', () => {
+    expect(Object.values(ProgressKey).map(progressKeyToWire).sort()).toEqual(
+      [...PROGRESS_KEY_WIRE_VALUES].sort(),
+    );
+  });
+
+  it('saves Simulasi results under their own key', async () => {
+    const { service, progressDoc } = setup();
+    progressDoc.create.mockResolvedValue({ updatedAt: at(7) });
+    const data = { hasil: [], tujuan: {} };
+    await expect(service.put('t', 'simulasi', data, null)).resolves.toEqual({
+      version: 7,
+    });
+    expect(progressDoc.create).toHaveBeenCalledWith({
+      data: { accessTokenId: 't', key: ProgressKey.SIMULASI, data },
+      select: { updatedAt: true },
     });
   });
 

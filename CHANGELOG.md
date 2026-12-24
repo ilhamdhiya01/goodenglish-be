@@ -11,6 +11,9 @@ Tanda yang dipakai: **BREAKING** (FE harus ikut berubah), `[endpoint]`, `[databa
 ### Ditambahkan
 
 - Dokumentasi `CHANGELOG.md` dan `STATUS.md`, beserta aturan pembaruannya di `CLAUDE.md`. Keduanya dikecualikan dari aturan `*.md` di `.gitignore`.
+- `[endpoint]` `POST /simulasi/ielts/writing` dan `POST /simulasi/ielts/speaking`: penilaian AI per kriteria untuk Simulasi IELTS. Satu panggilan memakai satu jatah Tanya AI.
+- `[endpoint]` `POST /simulasi/ibt/writing` dan `POST /simulasi/ibt/speaking`: penilaian AI 0–5 per tugas untuk Simulasi TOEFL iBT, dengan jatah yang sama.
+- `[database]` Menu `SIMULASI` dan progress key `simulasi` untuk Simulasi tes. Migrasinya membuka menu ini untuk semua token yang sudah ada.
 
 ## 2026-12-23
 

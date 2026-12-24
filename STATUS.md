@@ -1,10 +1,10 @@
 # Status goodenglish-be
 
-**Terakhir diperbarui:** 2026-12-23 · branch `main` · commit `fb5ceb8`
+**Terakhir diperbarui:** 2026-12-24 · branch `feat/simulasi-tes` · commit `23609e4`
 
 ## Ringkasan
 
-Backend NestJS + PostgreSQL untuk goodenglish.my.id, dengan service `stt` dan `tts` di VPS yang sama. Pekerjaan terakhir masuk `main` lewat PR #26, dan endpoint pengingat sudah ada di produksi. Typecheck bersih dan 332 unit test lulus (2026-12-23, lokal).
+Backend NestJS + PostgreSQL untuk goodenglish.my.id, dengan service `stt` dan `tts` di VPS yang sama. Pekerjaan terakhir masuk `main` lewat PR #26, dan endpoint pengingat sudah ada di produksi. Typecheck bersih dan 446 unit test lulus (2026-12-24, lokal, branch `feat/simulasi-tes`).
 
 ## Selesai (terbaru)
 
@@ -19,6 +19,8 @@ Backend NestJS + PostgreSQL untuk goodenglish.my.id, dengan service `stt` dan `t
 
 - **Pengingat belajar.** Jadi: simpan langganan, kirim tiap 5 menit, FE sudah di `main`. Kurang: `VAPID_*` di `.env` VPS dan uji di HP Android/iPhone asli (perlu dikonfirmasi). File: `src/modules/pengingat/`.
 - **Overhaul per menu.** Rencana selesai di sisi BE. Berikutnya **Ulang**, sebagian besar di FE. File: `src/modules/rencana/`, `src/modules/laporan/`, `src/common/rencana.config.ts`.
+
+- **Simulasi tes** (branch `feat/simulasi-tes`). Jadi: menu `SIMULASI` dan progress key `simulasi`, dengan dua migrasi (`20261223100000_simulasi`, `20261223100100_simulasi_menu`) yang juga membuka menunya untuk semua token lama. Baru dijalankan di database lokal. Endpoint penilaian Writing dan Speaking untuk IELTS dan TOEFL iBT (`src/modules/simulasi/`) sudah jadi dan lulus unit test. Penilaiannya sudah dicoba ke Gemini sungguhan (`gemini-3.5-flash-lite`, 40 panggilan, semuanya berhasil), tetapi uji konsistensinya belum lulus: Speaking di kedua tes dan IELTS Task 1 General bisa berselisih 1 poin untuk jawaban yang sama. Sampai lulus, FE hanya menampilkan komentar tanpa angka band. Kuota gratis `gemini-3.6-flash`, model yang tersimpan di Admin lokal, hanya 20 panggilan per hari. Nginx VPS sudah menerima 13 MB di `/api/v1/simulasi/ielts/speaking` dan `/api/v1/simulasi/ibt/speaking` (dipasang 2026-12-24, cadangan `goodenglish.bak-20261224` di `sites-available`); alamat lain tetap 6 MB. BE harus dirilis sebelum FE. Rencana lengkap ada di FE, `docs/simulasi-tes/RENCANA.md`.
 
 ## Berikutnya
 

@@ -11,6 +11,7 @@ import { ReadingModule } from './modules/reading/reading.module';
 import { RencanaModule } from './modules/rencana/rencana.module';
 import { ProgressModule } from './modules/progress/progress.module';
 import { RoleplayModule } from './modules/roleplay/roleplay.module';
+import { SimulasiModule } from './modules/simulasi/simulasi.module';
 import { SttModule } from './modules/stt/stt.module';
 import { TtsModule } from './modules/tts/tts.module';
 import { VitalsModule } from './modules/vitals/vitals.module';
@@ -29,6 +30,7 @@ import { VitalsModule } from './modules/vitals/vitals.module';
     RencanaModule,
     LaporanModule,
     PengingatModule,
+    SimulasiModule,
     SttModule,
     TtsModule,
     VitalsModule,

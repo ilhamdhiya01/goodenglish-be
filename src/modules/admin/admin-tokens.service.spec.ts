@@ -142,6 +142,17 @@ describe('AdminTokensService', () => {
     ).rejects.toBeInstanceOf(UnprocessableEntityException);
   });
 
+  it('accepts a learner token whose only menu is Simulasi', async () => {
+    const { service, prisma } = setup();
+    await service.create({
+      label: 'X',
+      menus: ['simulasi'],
+      levels: ['pre'],
+      maxDevices: 1,
+    });
+    expect(createdData(prisma).menus).toEqual(['SIMULASI']);
+  });
+
   it('stores only the hash and returns the plaintext once', async () => {
     const { service, prisma } = setup();
     const res = await service.create({

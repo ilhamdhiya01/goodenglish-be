@@ -18,6 +18,7 @@ export const MENU_WIRE = {
   listening: Menu.LISTENING,
   reading: Menu.READING,
   progress: Menu.PROGRESS,
+  simulasi: Menu.SIMULASI,
 } as const satisfies Record<string, Menu>;
 
 export const LEVEL_WIRE = {

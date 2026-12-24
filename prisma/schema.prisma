@@ -37,6 +37,8 @@ enum Menu {
   READING
   // "Progres": the learner's own progress charts.
   PROGRESS
+  // "Simulasi": full practice tests (TOEFL ITP, TOEIC, IELTS, TOEFL iBT).
+  SIMULASI
 }
 
 enum Level {
@@ -79,6 +81,8 @@ enum ProgressKey {
   ACTIVITY
   // Added with the guide tours: which tour (and version) was seen.
   GUIDE
+  // Added with "Simulasi": practice test results and the chosen goal per test.
+  SIMULASI
 }
 
 // An access token IS the learner's identity: there are no user accounts.

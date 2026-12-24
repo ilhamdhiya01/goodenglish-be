@@ -21,6 +21,11 @@ import { AiService } from './ai.service';
     CheckSentencesService,
   ],
   // RoleplayModule picks its model the same way (AiRouterService).
-  exports: [AiSettingsService, AiRouterService, GeminiJsonService],
+  exports: [
+    AiSettingsService,
+    AiRouterService,
+    GeminiJsonService,
+    AiQuotaService,
+  ],
 })
 export class AiModule {}
