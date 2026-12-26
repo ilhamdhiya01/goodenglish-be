@@ -1,6 +1,5 @@
 import {
   BadGatewayException,
-  ForbiddenException,
   HttpException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -17,7 +16,7 @@ jest.mock('@google/genai', () => ({ ThinkingLevel: { MEDIUM: 'MEDIUM' } }));
 jest.mock('../ai/gemini-json.service', () => ({ GeminiJsonService: class {} }));
 jest.mock('../ai/ai-quota.service', () => ({ AiQuotaService: class {} }));
 
-const access = (menus = ['SIMULASI']) =>
+const access = (menus = ['SIMULASI', 'AI']) =>
   ({ tokenId: 't1', menus, aiDailyLimit: 30 }) as unknown as AccessContext;
 
 const BAND = ['6', '5.5', '6', '5'];
@@ -201,14 +200,19 @@ describe('NilaiIeltsService.writing', () => {
     expect(quota.refund).not.toHaveBeenCalled();
   });
 
-  it('needs the simulasi menu, not the Tanya AI one', async () => {
+  // "Basic" has Simulasi tes, without the AI.
+  it('needs both the simulasi and the AI menu', async () => {
     const { service, quota } = setup('');
-    await expect(
-      service.writing(access(['AI']), esai()),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(
-      service.speaking(access(['AI']), { soal: [] }, new Map()),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    for (const [menus, hasil] of [
+      [['AI'], '403 simulasi_not_allowed'],
+      [['SIMULASI'], '403 ai_not_allowed'],
+    ] as const) {
+      const siapa = access([...menus]);
+      expect(await kode(service.writing(siapa, esai()))).toBe(hasil);
+      expect(await kode(service.speaking(siapa, { soal: [] }, new Map()))).toBe(
+        hasil,
+      );
+    }
     expect(quota.consume).not.toHaveBeenCalled();
   });
 

@@ -20,7 +20,7 @@ jest.mock('@google/genai', () => ({ ThinkingLevel: { MEDIUM: 'MEDIUM' } }));
 jest.mock('../ai/gemini-json.service', () => ({ GeminiJsonService: class {} }));
 jest.mock('../ai/ai-quota.service', () => ({ AiQuotaService: class {} }));
 
-const access = (menus = ['SIMULASI']) =>
+const access = (menus = ['SIMULASI', 'AI']) =>
   ({ tokenId: 't1', menus, aiDailyLimit: 30 }) as unknown as AccessContext;
 
 interface Panggilan {
@@ -207,6 +207,19 @@ describe('NilaiIbtService.writing', () => {
     );
     expect(gemini.generate).not.toHaveBeenCalled();
     expect(quota.refund).not.toHaveBeenCalled();
+  });
+
+  // "Basic" has Simulasi tes, without the AI.
+  it('needs the AI menu too', async () => {
+    const { service, quota } = await setup('');
+    const basic = access(['SIMULASI']);
+    expect(await kode(service.writing(basic, tulis()))).toBe(
+      '403 ai_not_allowed',
+    );
+    expect(await kode(service.speaking(basic, { soal: [] }, new Map()))).toBe(
+      '403 ai_not_allowed',
+    );
+    expect(quota.consume).not.toHaveBeenCalled();
   });
 
   it('needs the simulasi menu and a Gemini key, before the quota', async () => {
