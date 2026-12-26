@@ -511,6 +511,26 @@ describe('AdminTokensService', () => {
   });
 });
 
+describe('AdminTokensService and "Coba gratis"', () => {
+  it('marks a trial token until its end date is removed', async () => {
+    const { service, prisma } = setup();
+    const rani = {
+      ...admin,
+      role: 'LEARNER',
+      trialGoogleSub: 'g-9',
+      expiresAt: new Date('2026-12-30T17:00:00Z'),
+    };
+    (prisma.accessToken as Record<string, unknown>).findMany = jest
+      .fn()
+      .mockResolvedValue([rani, { ...rani, expiresAt: null }, admin]);
+    expect((await service.list()).map((t) => t.trial)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+});
+
 describe('lastProgressAt', () => {
   it('ignores the guide doc: closing a tour is not learning', () => {
     const at = (iso: string) => new Date(iso);
