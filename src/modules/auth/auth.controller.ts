@@ -23,6 +23,7 @@ import type { AccessContext } from '../../common/types/access-context';
 import { AuthService } from './auth.service';
 import { RedeemTokenDto } from './dto/redeem-token.dto';
 import { SessionDto } from './dto/session.dto';
+import { TrialSummaryDto } from './dto/trial-summary.dto';
 import { GoogleOAuth } from './google-oauth';
 
 const COOKIE_NAME = 'session';
@@ -35,12 +36,16 @@ const GOOGLE_CODES = new Set([
   'token_revoked',
   'token_expired',
   'device_limit',
+  'trial_used',
+  'trial_full',
 ]);
 
 interface GoogleState {
   state: string;
   nonce: string;
   link: boolean;
+  // From "Coba gratis": an unknown account starts a trial.
+  trial: boolean;
   tokenId?: string;
   cb: string;
 }
@@ -89,7 +94,7 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  @AccessAuth()
+  @AccessAuth({ endedTrial: true })
   @ResponseMessage('Signed out')
   async logout(
     @CurrentAccess() access: AccessContext,
@@ -101,10 +106,17 @@ export class AuthController {
   }
 
   @Get('me')
-  @AccessAuth()
+  @AccessAuth({ endedTrial: true })
   @ResponseMessage('Session retrieved successfully')
   me(@CurrentAccess() access: AccessContext): SessionDto {
     return this.authService.toSessionDto(access);
+  }
+
+  @Get('trial')
+  @AccessAuth({ endedTrial: true })
+  @ResponseMessage('Trial summary retrieved')
+  trial(@CurrentAccess() access: AccessContext): Promise<TrialSummaryDto> {
+    return this.authService.trialSummary(access.tokenId);
   }
 
   @Get('providers')
@@ -113,10 +125,12 @@ export class AuthController {
     return { google: this.google.enabled };
   }
 
-  // Sign in: redirect to Google; the callback opens a session.
+  // Sign in: redirect to Google; the callback opens a session. `coba=1` is
+  // "Coba gratis": an account without a token starts a trial.
   @Get('google/start')
   googleStart(
     @Query('cb') cb: string | undefined,
+    @Query('coba') coba: string | undefined,
     @Req() req: Request,
     @Res() res: Response,
   ): void {
@@ -126,7 +140,11 @@ export class AuthController {
     const home = new URL(this.google.redirectUri);
     if (req.hostname === `www.${home.hostname}`)
       return res.redirect(`${home.origin}${req.originalUrl}`);
-    this.toGoogle(res, { link: false, cb: (cb ?? '').slice(0, 300) });
+    this.toGoogle(res, {
+      link: false,
+      trial: coba === '1',
+      cb: (cb ?? '').slice(0, 300),
+    });
   }
 
   // Link the signed-in token to the Google account chosen next.
@@ -137,7 +155,12 @@ export class AuthController {
     @Res() res: Response,
   ): void {
     if (!this.google.enabled) return this.toFe(res, '/plan', 'google_failed');
-    this.toGoogle(res, { link: true, tokenId: access.tokenId, cb: '' });
+    this.toGoogle(res, {
+      link: true,
+      trial: false,
+      tokenId: access.tokenId,
+      cb: '',
+    });
   }
 
   @Get('google/callback')
@@ -157,8 +180,9 @@ export class AuthController {
       return this.toFe(res, '/access', 'google_failed');
     }
     const back = saved.link ? '/plan' : '/access';
+    // "Coba gratis" starts on the landing page: back to that spot.
     if (error === 'access_denied')
-      return this.toFe(res, back, 'google_cancelled');
+      return this.toFe(res, saved.trial ? '/#coba' : back, 'google_cancelled');
     if (!code || !state || state !== saved.state)
       return this.toFe(res, back, 'google_failed');
     try {
@@ -167,13 +191,16 @@ export class AuthController {
         await this.authService.googleLink(saved.tokenId!, id);
         return this.toFe(res, '/plan', 'linked');
       }
-      const { jwt, maxAgeMs } = await this.authService.googleLogin(
-        id,
-        req.get('user-agent') ?? 'unknown device',
-        req.cookies?.[COOKIE_NAME] as string | undefined,
-      );
+      const device = req.get('user-agent') ?? 'unknown device';
+      const current = req.cookies?.[COOKIE_NAME] as string | undefined;
+      const { jwt, maxAgeMs, isNew } = saved.trial
+        ? await this.authService.googleTrial(id, device, current)
+        : {
+            ...(await this.authService.googleLogin(id, device, current)),
+            isNew: false,
+          };
       res.cookie(COOKIE_NAME, jwt, this.cookieOptions(maxAgeMs));
-      this.toFe(res, '/access', 'ok', saved.cb);
+      this.toFe(res, '/access', 'ok', isNew ? '/coba/mulai' : saved.cb);
     } catch (e) {
       const msg = e instanceof HttpException ? this.codeOf(e) : '';
       if (!GOOGLE_CODES.has(msg)) this.logger.warn(`google: ${String(e)}`);

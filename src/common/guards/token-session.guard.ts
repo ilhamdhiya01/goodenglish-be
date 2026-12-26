@@ -8,7 +8,9 @@ import {
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
 import { Level, Menu } from '../../generated/prisma/enums';
+import { trialOf } from '../coba.config';
 import { ADMIN_ONLY_KEY } from '../decorators/admin-only.decorator';
+import { ENDED_TRIAL_KEY } from '../decorators/ended-trial.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AccessContext, SessionJwtPayload } from '../types/access-context';
 
@@ -63,7 +65,14 @@ export class TokenSessionGuard implements CanActivate {
         message: 'token_revoked',
       });
     }
-    if (token.expiresAt && token.expiresAt <= now) {
+    const trial = trialOf(token, now);
+    const endedTrialOk =
+      !!trial &&
+      this.reflector.getAllAndOverride<boolean>(ENDED_TRIAL_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ]);
+    if (token.expiresAt && token.expiresAt <= now && !endedTrialOk) {
       throw new UnauthorizedException({
         field: 'token',
         message: 'token_expired',
@@ -107,6 +116,8 @@ export class TokenSessionGuard implements CanActivate {
       timeZone: token.timeZone,
       googleEmail: token.googleEmail,
       googlePicture: token.googlePicture,
+      trial,
+      googleOnly: !!token.trialGoogleSub,
     };
     return true;
   }

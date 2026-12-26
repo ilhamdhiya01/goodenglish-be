@@ -1,4 +1,5 @@
 import { Level, Menu, Role } from '../../generated/prisma/enums';
+import type { TrialInfo } from '../coba.config';
 
 // What the JWT in the `session` cookie carries. Deliberately only ids:
 // permissions are always read fresh from the DB (see TokenSessionGuard), so
@@ -30,4 +31,9 @@ export interface AccessContext {
   googleEmail: string | null;
   // Its profile photo URL; null = none or not linked.
   googlePicture: string | null;
+  // "Coba gratis"; null = not on trial.
+  trial: TrialInfo | null;
+  // Made by "Coba gratis": its owner never saw the token itself, so Google is
+  // the only way in.
+  googleOnly: boolean;
 }

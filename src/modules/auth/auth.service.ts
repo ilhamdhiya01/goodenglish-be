@@ -1,11 +1,14 @@
 import {
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { COBA, trialOf, wibMidnight } from '../../common/coba.config';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { AccessToken } from '../../generated/prisma/client';
 import { Level, Menu } from '../../generated/prisma/enums';
@@ -14,12 +17,17 @@ import {
   menusToWire,
   roleToWire,
 } from '../../common/token/access-enums';
-import { hashAccessToken } from '../../common/token/access-token.util';
+import {
+  generateAccessToken,
+  hashAccessToken,
+} from '../../common/token/access-token.util';
 import {
   AccessContext,
   SessionJwtPayload,
 } from '../../common/types/access-context';
+import { mistakeStats } from '../admin/admin-tokens.service';
 import { SessionDto } from './dto/session.dto';
+import { TrialSummaryDto } from './dto/trial-summary.dto';
 import type { GoogleIdentity } from './google-oauth';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -95,6 +103,84 @@ export class AuthService {
     return this.openSession(fresh, deviceLabel, currentJwt);
   }
 
+  /**
+   * "Coba gratis": the token this account already has, or a new trial token.
+   * One trial per account, also after an admin unlinked it.
+   */
+  async googleTrial(
+    id: GoogleIdentity,
+    deviceLabel: string,
+    currentJwt?: string,
+  ): Promise<RedeemResult & { isNew: boolean }> {
+    const [linked, tried] = await Promise.all([
+      this.prisma.accessToken.findUnique({ where: { googleSub: id.sub } }),
+      this.prisma.accessToken.findUnique({ where: { trialGoogleSub: id.sub } }),
+    ]);
+    if (linked) {
+      const res = await this.googleLogin(id, deviceLabel, currentJwt);
+      return { ...res, isNew: false };
+    }
+    if (tried) {
+      throw new ConflictException({ field: 'google', message: 'trial_used' });
+    }
+    const now = new Date();
+    // Two sign-ups at the same moment may both pass at 29: one or two over
+    // the cap does no harm.
+    const today = await this.prisma.accessToken.count({
+      where: {
+        trialGoogleSub: { not: null },
+        createdAt: { gte: wibMidnight(now) },
+      },
+    });
+    if (today >= COBA.baruPerHari) {
+      throw new HttpException(
+        { field: 'google', message: 'trial_full' },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    // The token itself is never shown: this account signs in with Google.
+    const { hash, prefix } = generateAccessToken();
+    const token = await this.prisma.accessToken.create({
+      data: {
+        label: (id.name?.trim() || id.email.split('@')[0]).slice(0, 100),
+        tokenHash: hash,
+        tokenPrefix: prefix,
+        menus: Object.values(Menu),
+        levels: Object.values(Level),
+        aiDailyLimit: COBA.tanya,
+        roleplayDailyLimit: COBA.sesi,
+        expiresAt: wibMidnight(now, COBA.hari),
+        googleSub: id.sub,
+        googleEmail: id.email,
+        googlePicture: id.picture,
+        googleLinkedAt: now,
+        trialGoogleSub: id.sub,
+      },
+    });
+    const res = await this.openSession(token, deviceLabel, currentJwt);
+    return { ...res, isNew: true };
+  }
+
+  /** What the learner did during the trial, for its last screen. */
+  async trialSummary(tokenId: string): Promise<TrialSummaryDto> {
+    const [docs, talks] = await Promise.all([
+      this.prisma.progressDoc.findMany({
+        where: { accessTokenId: tokenId, key: { in: ['KNOWN', 'MISTAKES'] } },
+        select: { key: true, data: true },
+      }),
+      this.prisma.roleplaySession.count({
+        where: { accessTokenId: tokenId, userTurns: { gt: 0 } },
+      }),
+    ]);
+    const doc = (key: string) => docs.find((d) => d.key === key)?.data;
+    const { active, mastered } = mistakeStats(doc('MISTAKES'));
+    return new TrialSummaryDto({
+      words: Object.keys(doc('KNOWN') ?? {}).length,
+      talks,
+      corrections: active + mastered,
+    });
+  }
+
   /** Links a Google account to the signed-in token (one account, one token). */
   async googleLink(tokenId: string, id: GoogleIdentity): Promise<void> {
     const owner = await this.prisma.accessToken.findUnique({
@@ -118,8 +204,9 @@ export class AuthService {
   }
 
   async googleUnlink(tokenId: string): Promise<void> {
-    await this.prisma.accessToken.update({
-      where: { id: tokenId },
+    // Not a token made by "Coba gratis": its owner would be locked out.
+    const { count } = await this.prisma.accessToken.updateMany({
+      where: { id: tokenId, trialGoogleSub: null },
       data: {
         googleSub: null,
         googleEmail: null,
@@ -127,6 +214,9 @@ export class AuthService {
         googleLinkedAt: null,
       },
     });
+    if (!count) {
+      throw new ConflictException({ field: 'google', message: 'google_only' });
+    }
   }
 
   private async openSession(
@@ -141,7 +231,10 @@ export class AuthService {
         message: 'token_revoked',
       });
     }
-    if (token.expiresAt && token.expiresAt <= now) {
+    // A trial that is over still signs in, to its "pilih paket" screen (the
+    // guard keeps everything else closed).
+    const trial = trialOf(token, now);
+    if (token.expiresAt && token.expiresAt <= now && !trial) {
       throw new ForbiddenException({
         field: 'token',
         message: 'token_expired',
@@ -214,6 +307,8 @@ export class AuthService {
         timeZone: token.timeZone,
         googleEmail: token.googleEmail,
         googlePicture: token.googlePicture,
+        trial,
+        googleOnly: !!token.trialGoogleSub,
         pushKey: this.pushKey,
       }),
     };
@@ -238,6 +333,8 @@ export class AuthService {
       timeZone: access.timeZone,
       googleEmail: access.googleEmail,
       googlePicture: access.googlePicture,
+      trial: access.trial,
+      googleOnly: access.googleOnly,
       pushKey: this.pushKey,
     });
   }
