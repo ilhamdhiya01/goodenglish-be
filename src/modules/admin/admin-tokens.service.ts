@@ -40,6 +40,7 @@ import {
 import { LearnerOverviewDto } from './dto/learner-overview.dto';
 import { UpdateTokenDto } from './dto/update-token.dto';
 import { learnerRow } from './learner-overview';
+import { trialOf } from '../../common/coba.config';
 import { dayIn, PILOT } from '../../common/pilot.config';
 
 type TokenWithActive = AccessToken & { activeDevices: number };
@@ -587,6 +588,7 @@ export class AdminTokensService {
       lastUsedAt: t.lastUsedAt,
       createdAt: t.createdAt,
       googleEmail: t.googleEmail,
+      trial: !!trialOf(t),
     });
   }
 }

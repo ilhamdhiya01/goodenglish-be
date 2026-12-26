@@ -1,10 +1,10 @@
 # Status goodenglish-be
 
-**Terakhir diperbarui:** 2026-12-24 · branch `feat/simulasi-tes` · commit `23609e4`
+**Terakhir diperbarui:** 2026-12-26 · branch `feat/coba-gratis` (lokal, belum di-push, dari `main` `fba002c`) · commit `2852193`
 
 ## Ringkasan
 
-Backend NestJS + PostgreSQL untuk goodenglish.my.id, dengan service `stt` dan `tts` di VPS yang sama. Pekerjaan terakhir masuk `main` lewat PR #26, dan endpoint pengingat sudah ada di produksi. Typecheck bersih dan 446 unit test lulus (2026-12-24, lokal, branch `feat/simulasi-tes`).
+Backend NestJS + PostgreSQL untuk goodenglish.my.id, dengan service `stt` dan `tts` di VPS yang sama. Pekerjaan terakhir masuk `main` lewat PR #27 (Simulasi tes). Typecheck bersih dan 465 unit test lulus (2026-12-26, lokal, branch `feat/coba-gratis`).
 
 ## Selesai (terbaru)
 
@@ -17,6 +17,7 @@ Backend NestJS + PostgreSQL untuk goodenglish.my.id, dengan service `stt` dan `t
 
 ## Sedang dikerjakan
 
+- **Coba gratis lewat Google** (branch lokal `feat/coba-gratis`, belum di-push atau di-merge). Jadi: token coba 3 hari yang dibuat saat masuk dengan Google, `GET /auth/trial`, sesi terbatas setelah masanya habis, penilaian AI Simulasi yang membutuhkan menu AI, dan tanda coba di daftar token admin. Sudah dicoba lewat HTTP ke database sungguhan (27 pemeriksaan). Kurang: masuk dengan akun Google asli, dan migrasi `20261226120000_coba_gratis` (satu kolom baru) di database lokal pemilik lewat `prisma migrate deploy`. BE harus dirilis sebelum FE, dan status aplikasi di Google Cloud Console harus "In production". File: `src/common/coba.config.ts`, `src/modules/auth/`. Rencananya di FE, `docs/coba-gratis/RENCANA.md`.
 - **Pengingat belajar.** Jadi: simpan langganan, kirim tiap 5 menit, FE sudah di `main`. Kurang: `VAPID_*` di `.env` VPS dan uji di HP Android/iPhone asli (perlu dikonfirmasi). File: `src/modules/pengingat/`.
 - **Overhaul per menu.** Rencana selesai di sisi BE. Berikutnya **Ulang**, sebagian besar di FE. File: `src/modules/rencana/`, `src/modules/laporan/`, `src/common/rencana.config.ts`.
 
@@ -41,12 +42,12 @@ Backend NestJS + PostgreSQL untuk goodenglish.my.id, dengan service `stt` dan `t
 
 - Tidak ada endpoint yang ditunggu FE. Semua endpoint BE dipakai FE, kecuali `GET /health` (untuk healthcheck Docker).
 - `grammarTopic` di `/rencana/minggu` masih diterima BE, tetapi tidak lagi dipakai FE.
-- Harus sama di kedua repo: `src/common/tujuan.ts`, `src/common/mistake-categories.ts`, `src/common/rencana.config.ts`, dan id level.
+- Harus sama di kedua repo: `src/common/tujuan.ts`, `src/common/mistake-categories.ts`, `src/common/rencana.config.ts`, id level, dan angka coba gratis (`src/common/coba.config.ts` = `COBA` di FE `const/kontak.constant.ts`).
 
 ## Keputusan penting
 
 - **Branch lokal `pilot-pre-intermediate` tidak di-merge.** Uji coba Rencana 19 November ini sudah digantikan `rombak-rencana`; disimpan sebagai arsip.
-- **Token adalah identitas pelajar**, tanpa akun terpisah. Google hanya cara masuk ke token yang sudah ada.
+- **Token adalah identitas pelajar**, tanpa akun terpisah. Google hanya cara masuk ke token yang sudah ada, atau pembuka token coba gratis.
 - **Progres hanya rekomendasi, tidak dikunci.** Pengecualian: token dengan "Wajib lulus ujian" (`requireExam`, bawaan mati) tetap mengunci level.
 - **Speech-to-text harus ringan** karena berjalan di CPU: maksimal 60 detik dan 5 MB, satu proses sekaligus, 12 rekaman per menit per token.
 - **Gemini utama, Ollama cadangan.** Materi harian hanya dibuat Gemini karena teksnya terlalu panjang untuk Ollama.

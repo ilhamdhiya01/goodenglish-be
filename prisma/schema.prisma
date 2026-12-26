@@ -117,6 +117,9 @@ model AccessToken {
   googleEmail        String?   @db.VarChar(320)
   googlePicture      String?   @db.VarChar(2048)
   googleLinkedAt     DateTime?
+  // Google account this token's free trial was made for (null = not made by
+  // "Coba gratis"). Stays when the account is unlinked: one trial each.
+  trialGoogleSub     String?   @unique @db.VarChar(255)
   expiresAt          DateTime?
   revokedAt          DateTime?
   lastUsedAt         DateTime?

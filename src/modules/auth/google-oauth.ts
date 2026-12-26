@@ -5,6 +5,7 @@ import { OAuth2Client } from 'google-auth-library';
 export interface GoogleIdentity {
   sub: string;
   email: string;
+  name: string | null;
   // Profile photo URL; null when Google gives none.
   picture: string | null;
 }
@@ -65,6 +66,11 @@ export class GoogleOAuth {
     const p = ticket.getPayload();
     if (!p?.sub || !p.email || p.email_verified !== true || p.nonce !== nonce)
       throw new Error('google: unverified account or nonce mismatch');
-    return { sub: p.sub, email: p.email, picture: p.picture ?? null };
+    return {
+      sub: p.sub,
+      email: p.email,
+      name: p.name ?? null,
+      picture: p.picture ?? null,
+    };
   }
 }

@@ -29,6 +29,9 @@ export abstract class Penilai {
         field: '',
         message: 'simulasi_not_allowed',
       });
+    // The scores come from the AI, which "Basic" is sold without.
+    if (!access.menus.includes(Menu.AI))
+      throw new ForbiddenException({ field: '', message: 'ai_not_allowed' });
   }
 
   /** `baca` turns the model's text into a result, or null when it is not

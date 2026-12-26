@@ -14,6 +14,13 @@ Tanda yang dipakai: **BREAKING** (FE harus ikut berubah), `[endpoint]`, `[databa
 - `[endpoint]` `POST /simulasi/ielts/writing` dan `POST /simulasi/ielts/speaking`: penilaian AI per kriteria untuk Simulasi IELTS. Satu panggilan memakai satu jatah Tanya AI.
 - `[endpoint]` `POST /simulasi/ibt/writing` dan `POST /simulasi/ibt/speaking`: penilaian AI 0–5 per tugas untuk Simulasi TOEFL iBT, dengan jatah yang sama.
 - `[database]` Menu `SIMULASI` dan progress key `simulasi` untuk Simulasi tes. Migrasinya membuka menu ini untuk semua token yang sudah ada.
+- Coba gratis 3 hari dengan akun Google: 5 pertanyaan AI dan 1 sesi Main peran sehari, satu kali per akun Google, paling banyak 30 peserta baru sehari. `[endpoint]` `GET /auth/google/start?coba=1` membuat tokennya, dan `GET /auth/trial` memberi ringkasan belajarnya. Setelah masanya habis hanya `GET /auth/me`, `GET /auth/trial`, dan `POST /auth/logout` yang menjawab. Data sesi kini memuat `trial` dan `googleOnly`.
+- `[database]` Kolom `trialGoogleSub` di tabel token akses.
+- Daftar token admin menandai token coba gratis (`trial`).
+
+### Diubah
+
+- Penilaian AI di Simulasi IELTS dan TOEFL iBT membutuhkan menu AI. Token tanpa menu itu ditolak, termasuk token lama.
 
 ## 2026-12-23
 

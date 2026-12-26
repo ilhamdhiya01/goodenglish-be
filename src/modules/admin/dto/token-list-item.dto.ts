@@ -29,6 +29,8 @@ export class TokenListItemDto {
   createdAt!: Date;
   // Google account linked for "Masuk dengan Google"; null = none.
   googleEmail!: string | null;
+  // On "Coba gratis", running or over (see `status`); false once paid.
+  trial!: boolean;
 
   constructor(partial: Partial<TokenListItemDto>) {
     Object.assign(this, partial);
