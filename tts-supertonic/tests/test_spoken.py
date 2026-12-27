@@ -77,6 +77,12 @@ def test_latte_keeps_its_last_vowel():
     assert spoken("latter") == "latter"
 
 
+def test_two_way_words_said_alone():
+    assert [spoken(t) for t in ("read", "Live.", "tear", "record")] == ["reed", "liv", "tare", "recorde"]
+    for t in ("Say live again.", "I read a book.", "red", "lives"):
+        assert spoken(t) == t
+
+
 def test_ordinals():
     assert [ordinal(n) for n in (1, 2, 3, 12, 20, 21, 30, 100)] == [
         "first", "second", "third", "twelfth", "twentieth", "twenty-first",

@@ -166,7 +166,16 @@ RULES: tuple[tuple[re.Pattern, object], ...] = tuple(
 )
 
 
+# Words with two readings. In a sentence the model picks the right one; alone it
+# says "red", "lyve", "teer" and the noun "REcord", while Kosakata and Pelafalan
+# teach the other (measured against the same words inside sentences).
+ALONE = {"read": "reed", "live": "liv", "tear": "tare", "record": "recorde"}
+
+
 def spoken(text: str) -> str:
+    alone = ALONE.get(text.strip(" .!").lower())
+    if alone:
+        return alone
     # Without the accent it says "lat" (heard in 8 of 9 tries, with it in none).
     text = re.sub(r"\b(latt)e(s?)\b", r"\1é\2", text, flags=re.I)
     if not re.search(r"\d", text):
