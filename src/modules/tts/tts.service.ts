@@ -18,7 +18,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
-import { startHourly } from '../../common/daily-content';
+import { startHourly, thisWeek } from '../../common/daily-content';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { jakartaDay } from '../ai/ai-quota.service';
 import { SttRateLimiter } from '../stt/stt.service';
@@ -181,18 +181,22 @@ export class TtsService implements OnApplicationBootstrap, OnModuleDestroy {
     return file;
   }
 
-  /** What today's published Bacaan and Menyimak play at Normal and Pelan:
-   * [text, voice, speed], each once. */
-  async todaysLines(): Promise<[string, string, number][]> {
-    const day = jakartaDay();
+  /** What the published Bacaan and Menyimak of today (or of the days asked
+   * for) play at Normal and Pelan: [text, voice, speed], each once, the
+   * newest day first. */
+  async todaysLines(
+    day: Date | { gte: Date } = jakartaDay(),
+  ): Promise<[string, string, number][]> {
     const [items, texts] = await Promise.all([
       this.prisma.listeningItem.findMany({
         where: { day, status: 'PUBLISHED' },
         select: { lines: true, speakers: true },
+        orderBy: { day: 'desc' },
       }),
       this.prisma.readingText.findMany({
         where: { day, status: 'PUBLISHED' },
         select: { paragraphs: true },
+        orderBy: { day: 'desc' },
       }),
     ]);
     const out = new Map<string, [string, string, number]>();
@@ -238,6 +242,25 @@ export class TtsService implements OnApplicationBootstrap, OnModuleDestroy {
       }
     }
     if (made) this.logger.log(`Audio hari ini dibuat: ${made} baris`);
+  }
+
+  /** Makes the audio of everything learners can open this week, for before a
+   * change of voice (scripts/prepare-tts.ts). One line at a time, so a
+   * learner's line waits for at most one of these; lines already made are
+   * skipped, so it can be stopped and run again. Throws when the voice
+   * service fails. */
+  async prepareWeek(
+    report: (done: number, total: number, made: number) => void,
+  ): Promise<void> {
+    const lines = await this.todaysLines(thisWeek().day);
+    let made = 0;
+    for (const [i, [text, voice, speed]] of lines.entries()) {
+      if (!(await this.has(text, voice, speed))) {
+        await this.audio(text, voice, speed);
+        made++;
+      }
+      report(i + 1, lines.length, made);
+    }
   }
 
   private fileOf(text: string, voice: string, speed: number): string {

@@ -14,6 +14,7 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/src/main",
     "token:admin": "nest build && LOG_LEVEL=warn node dist/src/scripts/create-admin-token",
+    "tts:prepare": "nest build && LOG_LEVEL=warn node dist/src/scripts/prepare-tts",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "test": "jest",
     "test:watch": "jest --watch",

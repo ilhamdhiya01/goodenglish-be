@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
+import { thisWeekStart } from '../../common/daily-content';
 import { TtsQueryDto } from './dto/tts-query.dto';
 import { TtsService, lineVoice, splitSentences } from './tts.service';
 
@@ -259,6 +260,28 @@ describe("today's audio made ahead", () => {
     fetchMock.mockClear();
     await s.prepareToday();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('prepares the whole week, and goes on where it was stopped', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response('ID3', { status: 200 }))
+      .mockResolvedValueOnce(new Response('{}', { status: 503 }));
+    const s = service(dir, undefined, content, 'supertonic3-r1');
+    content.readingText.findMany.mockClear();
+    const report = jest.fn();
+    await expect(s.prepareWeek(report)).rejects.toThrow(HttpException);
+    expect(report.mock.calls).toEqual([[1, 8, 1]]);
+    expect(content.readingText.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { day: { gte: thisWeekStart() }, status: 'PUBLISHED' },
+      }),
+    );
+
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(() => mp3());
+    await s.prepareWeek(report);
+    expect(fetchMock).toHaveBeenCalledTimes(7);
+    expect(report).toHaveBeenLastCalledWith(8, 8, 7);
   });
 
   it('stops at the first failure and leaves the rest for next hour', async () => {

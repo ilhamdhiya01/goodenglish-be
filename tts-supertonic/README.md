@@ -1,7 +1,7 @@
-# GoodEnglish TTS: Supertonic 3 (being tried)
+# GoodEnglish TTS: Supertonic 3
 
-A possible replacement for the Kokoro service in [tts/](../tts). Not used by
-the backend, and only in the local `docker-compose.override.yml`.
+Replaces the Kokoro service in [tts/](../tts). The backend uses it when
+`TTS_ENGINE=supertonic`; the default is still `kokoro`.
 
 Same contract as Kokoro: `POST /speak {"text", "voice", "speed"}` → mono
 MP3, 422 `bad_text` / `bad_voice` / `bad_speed`, 503 `busy`,
@@ -37,6 +37,21 @@ If sherpa-onnx's download is gone, build from another copy of the same file:
 `--build-arg MODEL_URL=https://…`.
 
 The backend uses it with `TTS_ENGINE=supertonic` and `TTS_SUPERTONIC_URL`.
+
+## Switching the voice on the VPS
+
+Not done there yet. The image has to be public on GHCR first, or the VPS cannot
+pull it. Copy the new `docker-compose.yml` to the VPS, then:
+
+```bash
+docker compose pull && docker compose up -d   # still Kokoro
+docker compose exec -e TTS_ENGINE=supertonic app node dist/src/scripts/prepare-tts.js
+```
+
+The second command makes this week's Bacaan and Menyimak audio; it can be stopped
+and run again. When it says "Selesai", set `TTS_ENGINE=supertonic` in `.env` and
+run `docker compose up -d app`. To go back, set `kokoro` and run it again: Kokoro's
+audio is kept apart.
 
 `TTS_QUEUE_MAX` (4): lines that may wait. `TTS_THREADS` (1): CPU threads.
 
