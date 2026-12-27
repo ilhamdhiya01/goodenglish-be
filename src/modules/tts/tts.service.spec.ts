@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { HttpException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import {
   mkdtemp,
   readFile,
@@ -12,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
+import { thisWeekStart } from '../../common/daily-content';
 import { TtsQueryDto } from './dto/tts-query.dto';
 import { TtsService, lineVoice, splitSentences } from './tts.service';
 
@@ -25,13 +27,19 @@ const noContent = {
   readingText: { findMany: jest.fn().mockResolvedValue([]) },
 };
 
-const service = (dir: string, url = 'http://tts:8000', prisma = noContent) =>
+const service = (
+  dir: string,
+  url = 'http://tts:8000',
+  prisma = noContent,
+  version?: string,
+) =>
   new TtsService(
     {
       get: (k: string) =>
         ({
           'tts.url': url,
           'tts.dir': dir,
+          'tts.version': version,
           'tts.timeoutMs': 1000,
           'tts.ratePerMin': 2,
         })[k],
@@ -105,6 +113,18 @@ describe('TtsService', () => {
     expect(await s.audio('Hi.', 'am_michael', 0.95)).not.toBe(a);
     expect(await s.audio('Hi.', 'af_heart', 0.8)).not.toBe(a);
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('never answers one voice with the audio of another', async () => {
+    fetchMock.mockImplementation(() => mp3());
+    const kokoro = await service(dir).audio('Hi.', 'af_heart', 0.95);
+    const s = service(dir, undefined, undefined, 'supertonic3-r1');
+    const supertonic = await s.audio('Hi.', 'af_heart', 0.95);
+    const sha = (line: string) =>
+      createHash('sha256').update(line).digest('hex');
+    expect(kokoro).toContain(sha('af_heart|0.95|Hi.'));
+    expect(supertonic).toContain(sha('supertonic3-r1|af_heart|0.95|Hi.'));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('answers 503 when the service is missing, busy or unreachable, and keeps nothing', async () => {
@@ -240,6 +260,28 @@ describe("today's audio made ahead", () => {
     fetchMock.mockClear();
     await s.prepareToday();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('prepares the whole week, and goes on where it was stopped', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response('ID3', { status: 200 }))
+      .mockResolvedValueOnce(new Response('{}', { status: 503 }));
+    const s = service(dir, undefined, content, 'supertonic3-r1');
+    content.readingText.findMany.mockClear();
+    const report = jest.fn();
+    await expect(s.prepareWeek(report)).rejects.toThrow(HttpException);
+    expect(report.mock.calls).toEqual([[1, 8, 1]]);
+    expect(content.readingText.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { day: { gte: thisWeekStart() }, status: 'PUBLISHED' },
+      }),
+    );
+
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(() => mp3());
+    await s.prepareWeek(report);
+    expect(fetchMock).toHaveBeenCalledTimes(7);
+    expect(report).toHaveBeenLastCalledWith(8, 8, 7);
   });
 
   it('stops at the first failure and leaves the rest for next hour', async () => {

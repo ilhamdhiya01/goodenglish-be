@@ -17,6 +17,10 @@ Tanda yang dipakai: **BREAKING** (FE harus ikut berubah), `[endpoint]`, `[databa
 - Coba gratis 3 hari dengan akun Google: 5 pertanyaan AI dan 1 sesi Main peran sehari, satu kali per akun Google, paling banyak 30 peserta baru sehari. `[endpoint]` `GET /auth/google/start?coba=1` membuat tokennya, dan `GET /auth/trial` memberi ringkasan belajarnya. Setelah masanya habis hanya `GET /auth/me`, `GET /auth/trial`, dan `POST /auth/logout` yang menjawab. Data sesi kini memuat `trial` dan `googleOnly`.
 - `[database]` Kolom `trialGoogleSub` di tabel token akses.
 - Daftar token admin menandai token coba gratis (`trial`).
+- Mesin suara kedua, Supertonic 3 (`tts-supertonic/`). `[env]` `TTS_ENGINE` (`kokoro` atau `supertonic`, bawaan `kokoro`) dan `TTS_SUPERTONIC_URL`. Audio kedua mesin disimpan terpisah.
+- Service `tts-supertonic` di `docker-compose.yml`. File itu di VPS harus disalin ulang sebelum mesin suaranya diganti.
+- Perintah `pnpm tts:prepare` untuk membuat audio Bacaan dan Menyimak minggu ini lebih dulu, supaya pelajar tidak menunggu di hari pertama ganti suara. Bisa dihentikan dan dilanjutkan.
+- `[endpoint]` Data sesi kini memuat `ttsVersion`. `GET /tts` menerima `v` dan menjawab dengan header `X-TTS-Version`. Audio hanya boleh disimpan browser bila `v` sama dengan versi yang sedang dipakai. FE lama tetap jalan tanpa perubahan.
 - Cookie `akses` (role, menu, akhir masa coba) dipasang saat masuk dan diperbarui tiap `GET /auth/me`, supaya FE bisa mengalihkan halaman sebelum tampil. Hanya petunjuk untuk FE: izin tetap diperiksa ke database di tiap permintaan.
 
 ### Diubah

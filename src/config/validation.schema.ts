@@ -37,8 +37,11 @@ export const validationSchema = Joi.object({
   STT_TIMEOUT_MS: Joi.number().integer().min(1000).default(45000),
   // Kokoro voice service (tts/ container), e.g. http://tts:8000, and the
   // folder its audio is kept in. Optional: without them the app speaks with
-  // its on-device voice only.
+  // its fallback voice only.
   TTS_URL: Joi.string().uri().allow('').default(''),
+  // Which voice speaks: Kokoro (TTS_URL) or Supertonic (TTS_SUPERTONIC_URL).
+  TTS_ENGINE: Joi.string().valid('kokoro', 'supertonic').default('kokoro'),
+  TTS_SUPERTONIC_URL: Joi.string().uri().allow('').default(''),
   GOOGLE_CLIENT_ID: Joi.string().allow('').default(''),
   GOOGLE_CLIENT_SECRET: Joi.string().allow('').default(''),
   GOOGLE_REDIRECT_URI: Joi.string().uri().allow('').default(''),

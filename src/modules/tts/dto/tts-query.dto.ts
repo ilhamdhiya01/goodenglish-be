@@ -3,6 +3,7 @@ import {
   IsIn,
   IsNotEmpty,
   IsNumber,
+  IsOptional,
   IsString,
   Max,
   MaxLength,
@@ -33,4 +34,10 @@ export class TtsQueryDto {
   @Min(TTS_SPEED_MIN)
   @Max(TTS_SPEED_MAX)
   speed!: number;
+
+  // The voice version the app got with its session (SessionDto.ttsVersion).
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  v?: string;
 }

@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import { WINSTON_MODULE_NEST_PROVIDER } from 'nest-winston';
 import { Logger } from 'winston';
 import { AppModule } from './app.module';
+import { TTS_VERSION_HEADER } from './modules/tts/tts.controller';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -26,6 +27,7 @@ async function bootstrap() {
   app.enableCors({
     origin: configService.getOrThrow<string>('feUrl'),
     credentials: true,
+    exposedHeaders: [TTS_VERSION_HEADER],
   });
 
   // nginx/Cloudflare terminate TLS; trust the proxy for req.ip/protocol.

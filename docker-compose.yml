@@ -43,6 +43,9 @@ services:
       STT_URL: ${STT_URL:-http://stt:8000}
       # The Kokoro voice service below, and where its audio is kept.
       TTS_URL: ${TTS_URL:-http://tts:8000}
+      # TTS_ENGINE=supertonic in .env switches to the other voice service.
+      TTS_ENGINE: ${TTS_ENGINE:-kokoro}
+      TTS_SUPERTONIC_URL: ${TTS_SUPERTONIC_URL:-http://tts-supertonic:8000}
       TTS_DIR: /data/tts
     volumes:
       - tts_audio:/data/tts
@@ -91,8 +94,8 @@ services:
         max-size: '10m'
         max-file: '3'
 
-  # Kokoro voice (tts/): the same model and library as the app's on-device
-  # voice, so speaker buttons sound the same. Internal only: just `app`
+  # Kokoro voice (tts/), the one speaking unless TTS_ENGINE=supertonic.
+  # Internal only: just `app`
   # calls it, and keeps what it makes in `tts_audio` (made once per text,
   # voice and speed). The model (~325 MB) is downloaded into `tts_models` on
   # first start. Two CPUs: with one, a 3 s line takes ~3.6 s to make (bench.mjs
@@ -110,6 +113,25 @@ services:
         limits:
           cpus: '2'
           memory: 1536M
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  # Supertonic 3 voice (tts-supertonic/), same contract as `tts`. It speaks
+  # when TTS_ENGINE=supertonic; the model is inside the image. Measured on a
+  # Mac: 562 MB at most, about 1 s for a sentence on one CPU.
+  tts-supertonic:
+    image: ghcr.io/${GHCR_OWNER}/goodenglish-tts-supertonic:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      TTS_QUEUE_MAX: ${TTS_QUEUE_MAX:-4}
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
     logging:
       driver: json-file
       options:
