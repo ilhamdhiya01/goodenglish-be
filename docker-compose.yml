@@ -43,6 +43,9 @@ services:
       STT_URL: ${STT_URL:-http://stt:8000}
       # The Kokoro voice service below, and where its audio is kept.
       TTS_URL: ${TTS_URL:-http://tts:8000}
+      # TTS_ENGINE=supertonic in .env switches to the other voice service.
+      TTS_ENGINE: ${TTS_ENGINE:-kokoro}
+      TTS_SUPERTONIC_URL: ${TTS_SUPERTONIC_URL:-http://tts-supertonic:8000}
       TTS_DIR: /data/tts
     volumes:
       - tts_audio:/data/tts

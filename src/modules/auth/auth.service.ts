@@ -54,6 +54,10 @@ export class AuthService {
     return this.configService.getOrThrow<string>('push.publicKey');
   }
 
+  private get ttsVersion(): string {
+    return this.configService.getOrThrow<string>('tts.version');
+  }
+
   /**
    * Exchanges a plaintext access token for a device session. `currentJwt` is
    * the cookie this browser already has, if any: re-entering the same token
@@ -310,6 +314,7 @@ export class AuthService {
         trial,
         googleOnly: !!token.trialGoogleSub,
         pushKey: this.pushKey,
+        ttsVersion: this.ttsVersion,
       }),
     };
   }
@@ -336,6 +341,7 @@ export class AuthService {
       trial: access.trial,
       googleOnly: access.googleOnly,
       pushKey: this.pushKey,
+      ttsVersion: this.ttsVersion,
     });
   }
 

@@ -6,9 +6,11 @@ import type { AccessContext } from '../../common/types/access-context';
 import { TtsQueryDto } from './dto/tts-query.dto';
 import { TtsService } from './tts.service';
 
-// Kokoro audio for a speaker button: GET /tts?text=&voice=&speed= →
-// audio/mpeg. @Res() keeps ResponseInterceptor from wrapping the file;
-// errors still go through HttpExceptionFilter as normal JSON.
+export const TTS_VERSION_HEADER = 'X-TTS-Version';
+
+// Audio for a speaker button: GET /tts?text=&voice=&speed=&v= → audio/mpeg.
+// @Res() keeps ResponseInterceptor from wrapping the file; errors still go
+// through HttpExceptionFilter as normal JSON.
 @Controller('tts')
 @AccessAuth()
 export class TtsController {
@@ -22,8 +24,17 @@ export class TtsController {
   ): Promise<void> {
     this.tts.assertRate(access.tokenId);
     const file = await this.tts.audio(q.text, q.voice, q.speed);
-    // The same text, voice and speed always sound the same.
-    res.set('Cache-Control', 'private, max-age=31536000, immutable');
+    const { version } = this.tts;
+    res.set(TTS_VERSION_HEADER, version);
+    // Kept for good only under its own version. A tab from before a change of
+    // voice asks with the old one (or, older still, none, which was Kokoro):
+    // keeping that answer would leave the wrong voice there for a year.
+    res.set(
+      'Cache-Control',
+      (q.v ?? 'kokoro') === version
+        ? 'private, max-age=31536000, immutable'
+        : 'no-store',
+    );
     res.type('audio/mpeg').sendFile(file);
   }
 }

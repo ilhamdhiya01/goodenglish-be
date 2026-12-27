@@ -74,7 +74,11 @@ describe('AuthService session', () => {
   it('hands the app the push key for "Pengingat belajar"', async () => {
     const { service, config } = setup(makeToken());
     config.getOrThrow.mockImplementation((k: string) =>
-      k === 'push.publicKey' ? 'BKey' : 30,
+      k === 'push.publicKey'
+        ? 'BKey'
+        : k === 'tts.version'
+          ? 'supertonic3-r1'
+          : 30,
     );
     const res = await service.redeem(PLAIN, 'Chrome');
     expect(res.session.pushKey).toBe('BKey');

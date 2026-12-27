@@ -74,13 +74,14 @@ const unavailable = () =>
     HttpStatus.SERVICE_UNAVAILABLE,
   );
 
-// Kokoro audio made by the tts container (tts/) once per text, voice and
-// speed, kept as an MP3 file and shared by every learner. When the
-// container is missing, busy or failing the app falls back to its
-// on-device voice, so every failure here is a plain 503.
+// Audio made by the voice container (tts/ or tts-supertonic/, see TTS_ENGINE)
+// once per text, voice and speed, kept as an MP3 file and shared by every learner. When the
+// container is missing, busy or failing the app uses its fallback voice, so every failure here is a plain 503.
 @Injectable()
 export class TtsService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(TtsService.name);
+  /** The voice speaking now (SessionDto.ttsVersion). */
+  readonly version: string;
   private readonly url: string;
   private readonly dir: string;
   private readonly timeoutMs: number;
@@ -93,6 +94,7 @@ export class TtsService implements OnApplicationBootstrap, OnModuleDestroy {
     config: ConfigService,
     private readonly prisma: PrismaService,
   ) {
+    this.version = config.get<string>('tts.version') ?? 'kokoro';
     this.url = config.get<string>('tts.url') ?? '';
     this.dir = config.get<string>('tts.dir') ?? '';
     this.timeoutMs = config.get<number>('tts.timeoutMs') ?? 30000;
@@ -239,8 +241,10 @@ export class TtsService implements OnApplicationBootstrap, OnModuleDestroy {
 
   private fileOf(text: string, voice: string, speed: number): string {
     const s = Math.round(speed * 100) / 100;
+    const line = `${voice}|${s}|${text}`;
+    // Kokoro's names stay as they were: its files are there for going back.
     const key = createHash('sha256')
-      .update(`${voice}|${s}|${text}`)
+      .update(this.version === 'kokoro' ? line : `${this.version}|${line}`)
       .digest('hex');
     return join(this.dir, `${key}.mp3`);
   }

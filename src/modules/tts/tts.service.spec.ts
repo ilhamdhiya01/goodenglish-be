@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { HttpException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import {
   mkdtemp,
   readFile,
@@ -25,13 +26,19 @@ const noContent = {
   readingText: { findMany: jest.fn().mockResolvedValue([]) },
 };
 
-const service = (dir: string, url = 'http://tts:8000', prisma = noContent) =>
+const service = (
+  dir: string,
+  url = 'http://tts:8000',
+  prisma = noContent,
+  version?: string,
+) =>
   new TtsService(
     {
       get: (k: string) =>
         ({
           'tts.url': url,
           'tts.dir': dir,
+          'tts.version': version,
           'tts.timeoutMs': 1000,
           'tts.ratePerMin': 2,
         })[k],
@@ -105,6 +112,18 @@ describe('TtsService', () => {
     expect(await s.audio('Hi.', 'am_michael', 0.95)).not.toBe(a);
     expect(await s.audio('Hi.', 'af_heart', 0.8)).not.toBe(a);
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('never answers one voice with the audio of another', async () => {
+    fetchMock.mockImplementation(() => mp3());
+    const kokoro = await service(dir).audio('Hi.', 'af_heart', 0.95);
+    const s = service(dir, undefined, undefined, 'supertonic3-r1');
+    const supertonic = await s.audio('Hi.', 'af_heart', 0.95);
+    const sha = (line: string) =>
+      createHash('sha256').update(line).digest('hex');
+    expect(kokoro).toContain(sha('af_heart|0.95|Hi.'));
+    expect(supertonic).toContain(sha('supertonic3-r1|af_heart|0.95|Hi.'));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('answers 503 when the service is missing, busy or unreachable, and keeps nothing', async () => {

@@ -32,6 +32,9 @@ export class SessionDto {
   // Public key for "Pengingat belajar" push subscriptions; '' = feature off.
   pushKey!: string;
 
+  // The voice GET /tts speaks with now; the app keeps audio under it.
+  ttsVersion!: string;
+
   constructor(partial: Partial<SessionDto>) {
     Object.assign(this, partial);
   }
