@@ -21,6 +21,7 @@ Tanda yang dipakai: **BREAKING** (FE harus ikut berubah), `[endpoint]`, `[databa
 - Service `tts-supertonic` di `docker-compose.yml`. File itu di VPS harus disalin ulang sebelum mesin suaranya diganti.
 - Perintah `pnpm tts:prepare` untuk membuat audio Bacaan dan Menyimak minggu ini lebih dulu, supaya pelajar tidak menunggu di hari pertama ganti suara. Bisa dihentikan dan dilanjutkan.
 - `[endpoint]` Data sesi kini memuat `ttsVersion`. `GET /tts` menerima `v` dan menjawab dengan header `X-TTS-Version`. Audio hanya boleh disimpan browser bila `v` sama dengan versi yang sedang dipakai. FE lama tetap jalan tanpa perubahan.
+- Cookie `akses` (role, menu, akhir masa coba) dipasang saat masuk dan diperbarui tiap `GET /auth/me`, supaya FE bisa mengalihkan halaman sebelum tampil. Hanya petunjuk untuk FE: izin tetap diperiksa ke database di tiap permintaan.
 
 ### Diubah
 

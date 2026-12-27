@@ -8,6 +8,7 @@ Backend NestJS + PostgreSQL untuk goodenglish.my.id, dengan service `stt` dan `t
 
 ## Selesai (terbaru)
 
+- Cookie `akses` untuk `proxy.ts` FE (27 Des, branch `fix/akses-lewat-proxy`). File: `src/modules/auth/auth.controller.ts`.
 - Pengingat belajar lewat push, dari sisi kode (23 Des).
 - Kata bersama dari Bacaan dan penjelasan kata oleh AI (20 Des).
 - Level Advanced/C1 dan satu patokan CEFR untuk semua prompt (19 Des).
