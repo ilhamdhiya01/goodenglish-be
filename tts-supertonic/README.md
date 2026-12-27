@@ -35,6 +35,8 @@ docker compose up -d --build tts-supertonic   # http://127.0.0.1:8201
 If sherpa-onnx's download is gone, build from another copy of the same file:
 `--build-arg MODEL_URL=https://…`.
 
+The backend uses it with `TTS_ENGINE=supertonic` and `TTS_SUPERTONIC_URL`.
+
 `TTS_QUEUE_MAX` (4): lines that may wait. `TTS_THREADS` (1): CPU threads.
 
 ## Test

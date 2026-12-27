@@ -2,9 +2,10 @@
 
 Kokoro voice for every speaker button, made on the server once per text,
 voice and speed and shared by all learners. Same library (`kokoro-js` 1.2.1)
-and model (`Kokoro-82M-v1.0-ONNX`) as the app's on-device voice, so it
-sounds the same. Full precision (`TTS_DTYPE=fp32`, the model the app runs on
-WebGPU): on the VPS it is faster than the 8-bit one.
+and model (`Kokoro-82M-v1.0-ONNX`) as the app once ran on the device.
+Speaks unless `TTS_ENGINE=supertonic` (see `tts-supertonic/`); kept for going
+back and for making the practice tests' MP3s. Full precision
+(`TTS_DTYPE=fp32`): on the VPS it is faster than the 8-bit one.
 
 ```
 App speaker button
