@@ -175,9 +175,9 @@ jobs:
           cache-from: type=gha,scope=tts
           cache-to: type=gha,mode=max,scope=tts
 
-  # The Supertonic voice service being tried (tts-supertonic/), same tags as
-  # the app image. `deploy` doesn't wait for it: no service uses it yet. The
-  # image is public, so the model's license is inside it (/model/NOTICE-MODEL).
+  # The Supertonic voice service (tts-supertonic/), same tags as the app
+  # image, pulled by docker-compose.yml's `tts-supertonic` service. The image
+  # is public, so the model's license is inside it (/model/NOTICE-MODEL).
   build-and-push-tts-supertonic:
     needs: ci
     runs-on: ubuntu-latest
@@ -227,7 +227,13 @@ jobs:
   # Secrets and variables → Actions).
   deploy:
     name: Deploy to VPS
-    needs: [build-and-push, build-and-push-stt, build-and-push-tts]
+    needs:
+      [
+        build-and-push,
+        build-and-push-stt,
+        build-and-push-tts,
+        build-and-push-tts-supertonic,
+      ]
     runs-on: ubuntu-latest
     environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
     steps:
