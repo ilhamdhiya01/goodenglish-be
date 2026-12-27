@@ -23,7 +23,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { jakartaDay } from '../ai/ai-quota.service';
 import { SttRateLimiter } from '../stt/stt.service';
 
-// Same voices the app offers (goodenglish-fe lib/tts/kokoro.types.ts) and
+// Same voices the app offers (goodenglish-fe lib/tts/voices.ts) and
 // the tts service accepts (tts/core.mjs).
 export const TTS_VOICES = [
   'af_heart',
@@ -41,7 +41,7 @@ export const TTS_SPEED_MAX = 1.3;
 /** Audio nobody asked for in this long is deleted (made again if needed). */
 const KEEP_MS = 30 * 24 * 60 * 60_000;
 
-// The app's only two voices (goodenglish-fe lib/tts/kokoro.types.ts
+// The app's only two voices (goodenglish-fe lib/tts/voices.ts
 // VOICE_F / VOICE_M): made ahead for today's Bacaan and Menyimak.
 const DEFAULT_VOICE = 'af_heart';
 // Men in dialogs.
@@ -75,8 +75,9 @@ const unavailable = () =>
   );
 
 // Audio made by the voice container (tts/ or tts-supertonic/, see TTS_ENGINE)
-// once per text, voice and speed, kept as an MP3 file and shared by every learner. When the
-// container is missing, busy or failing the app uses its fallback voice, so every failure here is a plain 503.
+// once per text, voice and speed, kept as an MP3 file and shared by every
+// learner. When the container is missing, busy or failing the app reads with
+// the browser's voice, so every failure here is a plain 503.
 @Injectable()
 export class TtsService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(TtsService.name);
