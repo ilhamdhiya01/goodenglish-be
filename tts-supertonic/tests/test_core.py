@@ -74,17 +74,27 @@ def test_level_does_not_count_pauses():
     assert np.abs(x).max() == pytest.approx(np.abs(level(tone(1, 0.1), RATE)).max(), rel=0.02)
 
 
-def test_level_never_clips():
-    x = tone(1, 0.01)
-    x[1000] = 0.9
-    assert np.abs(level(x, RATE)).max() <= core.PEAK_MAX + 1e-6
+def decode(mp3):
+    raw = subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-f", "f32le", "pipe:1"],
+        input=mp3, capture_output=True, check=True,
+    ).stdout
+    return np.frombuffer(raw, "<f4")
 
 
-def test_mp3_is_mono_24_khz_48_kbps():
-    mp3 = encode_mp3(tone(1, 0.3), RATE)
+def test_mp3_holds_peaks_down_and_keeps_the_rest():
+    # Quiet speech with one loud burst that would be at three times full scale.
+    x = tone(1, 0.2)
+    x[20000:20400] *= 15
+    out = decode(encode_mp3(x, RATE))
+    assert np.abs(out).max() < 1
+    assert np.abs(out[4000:15000]).max() == pytest.approx(0.2, abs=0.02)
+
+
+def test_mp3_is_mono_44_khz_160_kbps():
     info = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,sample_rate,channels,bit_rate",
          "-of", "csv=p=0", "-"],
-        input=mp3, capture_output=True, check=True,
+        input=encode_mp3(tone(1, 0.3), RATE), capture_output=True, check=True,
     ).stdout.decode().strip()
-    assert info == "mp3,24000,1,48000"
+    assert info == "mp3,44100,1,160000"

@@ -15,8 +15,8 @@ from spoken import spoken
 TEXT_MAX = 500
 SPEED_MIN = 0.8
 SPEED_MAX = 1.3
-OUT_RATE = 24000
-BITRATE = "48k"
+OUT_RATE = 44100  # the model's own rate
+BITRATE = "160k"
 NUM_STEPS = 8
 
 # The app's two voices (goodenglish-fe lib/tts/kokoro.types.ts) and, for each,
@@ -35,10 +35,9 @@ LEAD_SEC = 0.06
 TAIL_SEC = 0.10
 FADE_SEC = 0.005
 
-# Loudness (active_db) of every line: Kokoro's average over both
-# voices (60 lines, words and sentences).
-LOUDNESS_DB = -21.5
-PEAK_MAX = 0.89  # -1 dBFS: a line that would clip stays quieter instead
+# Loudness (active_db) of every line, chosen by ear: 6 dB above Kokoro's.
+LOUDNESS_DB = -15.5
+PEAK_MAX = 0.89  # -1 dBFS: the limiter holds peaks under it
 
 
 class BadRequest(Exception):
@@ -110,17 +109,18 @@ def active_db(samples: np.ndarray, rate: int) -> float:
 
 
 def level(samples: np.ndarray, rate: int) -> np.ndarray:
-    """One gain for the whole line: to LOUDNESS_DB, or less if it would clip."""
-    gain = 10 ** ((LOUDNESS_DB - active_db(samples, rate)) / 20)
-    return samples * min(gain, PEAK_MAX / float(np.abs(samples).max()))
+    """One gain for the whole line, to LOUDNESS_DB. Peaks may pass full scale
+    here; encode_mp3 limits them."""
+    return samples * 10 ** ((LOUDNESS_DB - active_db(samples, rate)) / 20)
 
 
 def encode_mp3(samples: np.ndarray, rate: int) -> bytes:
-    """Mono float samples → MP3 at OUT_RATE, through ffmpeg."""
+    """Mono float samples → MP3, peaks held under PEAK_MAX, through ffmpeg."""
     done = subprocess.run(
         [
             "ffmpeg", "-loglevel", "error",
             "-f", "f32le", "-ar", str(rate), "-ac", "1", "-i", "pipe:0",
+            "-af", f"alimiter=limit={PEAK_MAX}:attack=5:release=50:level=disabled",
             "-ar", str(OUT_RATE), "-b:a", BITRATE, "-f", "mp3", "pipe:1",
         ],
         input=samples.astype("<f4").tobytes(),

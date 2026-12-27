@@ -27,3 +27,18 @@ services:
     image: goodenglish-tts:local
     ports:
       - '127.0.0.1:8200:8000'
+  # The voice being tried next to Kokoro (tts-supertonic/), local only for
+  # now: TTS_URL=http://127.0.0.1:8201.
+  tts-supertonic:
+    build: ./tts-supertonic
+    image: goodenglish-tts-supertonic:local
+    restart: unless-stopped
+    environment:
+      TTS_QUEUE_MAX: 4
+    ports:
+      - '127.0.0.1:8201:8000'
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G

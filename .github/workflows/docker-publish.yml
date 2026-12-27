@@ -175,6 +175,50 @@ jobs:
           cache-from: type=gha,scope=tts
           cache-to: type=gha,mode=max,scope=tts
 
+  # The Supertonic voice service being tried (tts-supertonic/), same tags as
+  # the app image. `deploy` doesn't wait for it: no service uses it yet. The
+  # image is public, so the model's license is inside it (/model/NOTICE-MODEL).
+  build-and-push-tts-supertonic:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata (tts-supertonic image)
+        id: meta-tts-supertonic
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/goodenglish-tts-supertonic
+          tags: |
+            type=raw,value=dev,enable=${{ github.ref_name != 'main' }}
+            type=raw,value=latest,enable=${{ github.ref_name == 'main' }}
+            type=sha,format=long,enable=${{ github.ref_name == 'main' }}
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build and push tts-supertonic image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./tts-supertonic
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-tts-supertonic.outputs.tags }}
+          labels: ${{ steps.meta-tts-supertonic.outputs.labels }}
+          cache-from: type=gha,scope=tts-supertonic
+          cache-to: type=gha,mode=max,scope=tts-supertonic
+
   # Runs only after all images are pushed. SSHes into the VPS and pulls the
   # tag matching this branch (`dev` for development, `latest` for main), then
   # recreates the stack. `up -d` re-runs the one-off `migrate` job because

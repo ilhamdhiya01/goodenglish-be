@@ -85,3 +85,27 @@ jobs:
       - name: Test
         working-directory: tts
         run: npm test
+
+  # The Python voice service being tried (tts-supertonic/): its tests need
+  # no model, only ffmpeg.
+  tts-supertonic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: tts-supertonic/requirements*.txt
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install
+        working-directory: tts-supertonic
+        run: pip install -r requirements-dev.txt
+
+      - name: Test
+        working-directory: tts-supertonic
+        run: python -m pytest -q tests

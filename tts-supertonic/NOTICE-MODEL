@@ -1,0 +1,12 @@
+This image contains the Supertonic 3 text-to-speech model by Supertone Inc.
+(https://huggingface.co/Supertone/supertonic-3), as converted to 8-bit ONNX by
+the sherpa-onnx project (sherpa-onnx-supertonic-3-tts-int8-2026-05-11). The
+conversion changed the model files; nothing was changed here.
+
+The model is under the BigScience Open RAIL-M License, in LICENSE-MODEL. Its
+use restrictions (paragraph 5 and Attachment A) apply to everyone who uses or
+passes on this image. Among them: speech made with the model may not be shown
+or spread without saying clearly that it is machine generated.
+
+The LICENSE file inside the model package (MIT) covers only Supertone's sample
+code, not the model.
