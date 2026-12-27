@@ -43,18 +43,36 @@ The backend uses it with `TTS_ENGINE=supertonic` and `TTS_SUPERTONIC_URL`.
 
 ## Switching the voice on the VPS
 
-Not done there yet. The image has to be public on GHCR first, or the VPS cannot
-pull it. Copy the new `docker-compose.yml` to the VPS, then:
+Not done there yet. Everything runs in `~/goodenglish/goodenglish-be`, which has
+only `.env` and a hand-copied `docker-compose.yml`.
 
-```bash
-docker compose pull && docker compose up -d   # still Kokoro
-docker compose exec -e TTS_ENGINE=supertonic app node dist/src/scripts/prepare-tts.js
-```
+1. After the merge to `main`, make the `goodenglish-tts-supertonic` package public
+   on GHCR, or the VPS cannot pull it. Copy the new `docker-compose.yml` there.
+2. Look at the memory first: until Kokoro is gone, three models share 4 GB.
+   Under about 700 MB available, stop Kokoro for the switch
+   (`docker compose stop tts`; new lines are then read by the browser's voice).
 
-The second command makes this week's Bacaan and Menyimak audio; it can be stopped
-and run again. When it says "Selesai", set `TTS_ENGINE=supertonic` in `.env` and
-run `docker compose up -d app`. To go back, set `kokoro` and run it again: Kokoro's
-audio is kept apart.
+   ```bash
+   free -m
+   docker compose pull tts-supertonic && docker compose up -d tts-supertonic app
+   docker stats --no-stream
+   ```
+
+3. Make this week's Bacaan and Menyimak audio, still speaking Kokoro. It can be
+   stopped and run again, and ends with "Selesai".
+
+   ```bash
+   docker compose exec -e TTS_ENGINE=supertonic app node dist/src/scripts/prepare-tts.js
+   ```
+
+4. Set `TTS_ENGINE=supertonic` in `.env`, then `docker compose up -d app`. Release
+   the frontend after this.
+5. To go back, set `TTS_ENGINE=kokoro` and run `docker compose up -d app` again.
+   Kokoro's audio is kept apart, so nothing has to be made twice.
+6. After a few good days Kokoro leaves the VPS: take the `tts` service and the
+   `tts_models` volume out of the VPS's `docker-compose.yml` (a stopped service
+   comes back with the next deploy), run `docker compose up -d --remove-orphans`,
+   then remove the image and the volume. From then on step 5 needs them back.
 
 `TTS_QUEUE_MAX` (4): lines that may wait. `TTS_THREADS` (1): CPU threads.
 
