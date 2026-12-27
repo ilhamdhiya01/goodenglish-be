@@ -17,6 +17,7 @@ Tanda yang dipakai: **BREAKING** (FE harus ikut berubah), `[endpoint]`, `[databa
 - Coba gratis 3 hari dengan akun Google: 5 pertanyaan AI dan 1 sesi Main peran sehari, satu kali per akun Google, paling banyak 30 peserta baru sehari. `[endpoint]` `GET /auth/google/start?coba=1` membuat tokennya, dan `GET /auth/trial` memberi ringkasan belajarnya. Setelah masanya habis hanya `GET /auth/me`, `GET /auth/trial`, dan `POST /auth/logout` yang menjawab. Data sesi kini memuat `trial` dan `googleOnly`.
 - `[database]` Kolom `trialGoogleSub` di tabel token akses.
 - Daftar token admin menandai token coba gratis (`trial`).
+- Cookie `akses` (role, menu, akhir masa coba) dipasang saat masuk dan diperbarui tiap `GET /auth/me`, supaya FE bisa mengalihkan halaman sebelum tampil. Hanya petunjuk untuk FE: izin tetap diperiksa ke database di tiap permintaan.
 
 ### Diubah
 

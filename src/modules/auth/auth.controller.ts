@@ -27,8 +27,13 @@ import { TrialSummaryDto } from './dto/trial-summary.dto';
 import { GoogleOAuth } from './google-oauth';
 
 const COOKIE_NAME = 'session';
+// What this token may open, for the frontend's proxy.ts (lib/akses.ts): it
+// redirects before a page is sent. Not a permission: every endpoint still
+// checks the database.
+const AKSES_COOKIE = 'akses';
 const STATE_COOKIE = 'g_state';
 const STATE_MS = 10 * 60 * 1000;
+const DAY_MS = 86_400_000;
 // Service errors the FE can name in a pop-up; anything else is google_failed.
 const GOOGLE_CODES = new Set([
   'google_not_linked',
@@ -75,6 +80,19 @@ export class AuthController {
     };
   }
 
+  private setAkses(res: Response, s: SessionDto): void {
+    const akses = {
+      role: s.role,
+      menus: s.menus,
+      trialEnd: s.trial ? s.expiresAt : null,
+    };
+    res.cookie(
+      AKSES_COOKIE,
+      JSON.stringify(akses),
+      this.cookieOptions(this.authService.sessionDays * DAY_MS),
+    );
+  }
+
   @Post('redeem')
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('Token accepted')
@@ -89,6 +107,7 @@ export class AuthController {
       req.cookies?.[COOKIE_NAME] as string | undefined,
     );
     res.cookie(COOKIE_NAME, jwt, this.cookieOptions(maxAgeMs));
+    this.setAkses(res, session);
     return session;
   }
 
@@ -102,14 +121,21 @@ export class AuthController {
   ): Promise<null> {
     await this.authService.logout(access.sessionId);
     res.clearCookie(COOKIE_NAME, this.cookieOptions());
+    res.clearCookie(AKSES_COOKIE, this.cookieOptions());
     return null;
   }
 
   @Get('me')
   @AccessAuth({ endedTrial: true })
   @ResponseMessage('Session retrieved successfully')
-  me(@CurrentAccess() access: AccessContext): SessionDto {
-    return this.authService.toSessionDto(access);
+  me(
+    @CurrentAccess() access: AccessContext,
+    @Res({ passthrough: true }) res: Response,
+  ): SessionDto {
+    const session = this.authService.toSessionDto(access);
+    // Again on every visit: an admin may have changed the token.
+    this.setAkses(res, session);
+    return session;
   }
 
   @Get('trial')
@@ -193,13 +219,14 @@ export class AuthController {
       }
       const device = req.get('user-agent') ?? 'unknown device';
       const current = req.cookies?.[COOKIE_NAME] as string | undefined;
-      const { jwt, maxAgeMs, isNew } = saved.trial
+      const { jwt, maxAgeMs, session, isNew } = saved.trial
         ? await this.authService.googleTrial(id, device, current)
         : {
             ...(await this.authService.googleLogin(id, device, current)),
             isNew: false,
           };
       res.cookie(COOKIE_NAME, jwt, this.cookieOptions(maxAgeMs));
+      this.setAkses(res, session);
       this.toFe(res, '/access', 'ok', isNew ? '/coba/mulai' : saved.cb);
     } catch (e) {
       const msg = e instanceof HttpException ? this.codeOf(e) : '';
