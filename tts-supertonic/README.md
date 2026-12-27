@@ -43,36 +43,27 @@ The backend uses it with `TTS_ENGINE=supertonic` and `TTS_SUPERTONIC_URL`.
 
 ## Switching the voice on the VPS
 
-Not done there yet. Everything runs in `~/goodenglish/goodenglish-be`, which has
-only `.env` and a hand-copied `docker-compose.yml`.
+Done on 2026-12-27: `TTS_ENGINE=supertonic` in `~/goodenglish/goodenglish-be`,
+which has only `.env` and a hand-copied `docker-compose.yml` (the ones before the
+switch end in `.bak-20261227`). Kokoro (`tts`) still runs there as the way back.
 
-1. After the merge to `main`, make the `goodenglish-tts-supertonic` package public
-   on GHCR, or the VPS cannot pull it. Copy the new `docker-compose.yml` there.
-2. Look at the memory first: until Kokoro is gone, three models share 4 GB.
-   Under about 700 MB available, stop Kokoro for the switch
-   (`docker compose stop tts`; new lines are then read by the browser's voice).
+Measured there, 1 CPU: one sentence 1-4 s, two 3-5 s, three about 6.5 s, up to
+410 MB. More CPUs did not help (2 threads: 3-9 s; other projects share the VPS).
+The app waits 6 s, so the frontend that asks for an AI reply sentence by sentence
+has to be live before this voice is.
 
-   ```bash
-   free -m
-   docker compose pull tts-supertonic && docker compose up -d tts-supertonic app
-   docker stats --no-stream
-   ```
+To go back: set `TTS_ENGINE=kokoro` and run `docker compose up -d --no-deps app`.
+Kokoro's audio is kept apart, so nothing has to be made twice.
 
-3. Make this week's Bacaan and Menyimak audio, still speaking Kokoro. It can be
-   stopped and run again, and ends with "Selesai".
+The app makes the day's Bacaan and Menyimak audio by itself, at start and every
+hour (about 670 lines, 35-40 minutes); a new line asked for meanwhile takes about
+3 s longer. `prepare-tts.js` does the whole week (about 4,700 lines, 4 hours) and is
+only worth it early in the week.
 
-   ```bash
-   docker compose exec -e TTS_ENGINE=supertonic app node dist/src/scripts/prepare-tts.js
-   ```
-
-4. Set `TTS_ENGINE=supertonic` in `.env`, then `docker compose up -d app`. Release
-   the frontend after this.
-5. To go back, set `TTS_ENGINE=kokoro` and run `docker compose up -d app` again.
-   Kokoro's audio is kept apart, so nothing has to be made twice.
-6. After a few good days Kokoro leaves the VPS: take the `tts` service and the
-   `tts_models` volume out of the VPS's `docker-compose.yml` (a stopped service
-   comes back with the next deploy), run `docker compose up -d --remove-orphans`,
-   then remove the image and the volume. From then on step 5 needs them back.
+After a few good days Kokoro leaves the VPS: take the `tts` service and the
+`tts_models` volume out of the VPS's `docker-compose.yml` (a stopped service comes
+back with the next deploy), run `docker compose up -d --remove-orphans`, then
+remove the image and the volume. From then on going back needs them again.
 
 `TTS_QUEUE_MAX` (4): lines that may wait. `TTS_THREADS` (1): CPU threads.
 
