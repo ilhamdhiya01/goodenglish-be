@@ -1,6 +1,6 @@
 # Status goodenglish-be
 
-**Terakhir diperbarui:** 2026-12-26 · branch `feat/coba-gratis` (lokal, belum di-push, dari `main` `fba002c`) · commit `2852193`
+**Terakhir diperbarui:** 2026-12-27 · branch `feat/tts-supertonic` (lokal, belum di-push, dari `main` `55afb1f`)
 
 ## Ringkasan
 
@@ -17,6 +17,7 @@ Backend NestJS + PostgreSQL untuk goodenglish.my.id, dengan service `stt` dan `t
 
 ## Sedang dikerjakan
 
+- **Uji suara Supertonic 3 sebagai pengganti Kokoro** (branch lokal `feat/tts-supertonic`, belum di-push). Tahap 0 selesai: container `tts-supertonic/` (79 tes lulus) dan halaman perbandingan di `~/Movies/GoodEnglish-Uji-Suara/index.html`. Menunggu penilaian pemilik; kalau tidak jelas lebih baik, penggantian dibatalkan. Backend, FE, dan `docker-compose.yml` belum berubah. Whisper menulis kata tunggal lebih sering benar dari Supertonic, tetapi "Bunyi mirip" lebih sering benar dari Kokoro. File audio yang disetujui harus disimpan, karena hasil Supertonic berbeda tiap kali dibuat.
 - **Coba gratis lewat Google** (branch lokal `feat/coba-gratis`, belum di-push atau di-merge). Jadi: token coba 3 hari yang dibuat saat masuk dengan Google, `GET /auth/trial`, sesi terbatas setelah masanya habis, penilaian AI Simulasi yang membutuhkan menu AI, dan tanda coba di daftar token admin. Sudah dicoba lewat HTTP ke database sungguhan (27 pemeriksaan). Kurang: masuk dengan akun Google asli, dan migrasi `20261226120000_coba_gratis` (satu kolom baru) di database lokal pemilik lewat `prisma migrate deploy`. BE harus dirilis sebelum FE, dan status aplikasi di Google Cloud Console harus "In production". File: `src/common/coba.config.ts`, `src/modules/auth/`. Rencananya di FE, `docs/coba-gratis/RENCANA.md`.
 - **Pengingat belajar.** Jadi: simpan langganan, kirim tiap 5 menit, FE sudah di `main`. Kurang: `VAPID_*` di `.env` VPS dan uji di HP Android/iPhone asli (perlu dikonfirmasi). File: `src/modules/pengingat/`.
 - **Overhaul per menu.** Rencana selesai di sisi BE. Berikutnya **Ulang**, sebagian besar di FE. File: `src/modules/rencana/`, `src/modules/laporan/`, `src/common/rencana.config.ts`.
