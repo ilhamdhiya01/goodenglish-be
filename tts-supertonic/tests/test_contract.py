@@ -23,7 +23,7 @@ def post(body):
     return httpx.post(f"{URL}/speak", content=content, timeout=120)
 
 
-@pytest.mark.parametrize("voice", ["af_heart", "am_michael"])
+@pytest.mark.parametrize("voice", ["af_heart", "am_michael", "am_fenrir"])
 @pytest.mark.parametrize("speed", [0.95, 0.8])
 def test_speaks_mono_mp3(voice, speed):
     r = post(GOOD | {"voice": voice, "speed": speed})

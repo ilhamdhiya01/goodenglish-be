@@ -167,6 +167,8 @@ RULES: tuple[tuple[re.Pattern, object], ...] = tuple(
 
 
 def spoken(text: str) -> str:
+    # Without the accent it says "lat" (heard in 8 of 9 tries, with it in none).
+    text = re.sub(r"\b(latt)e(s?)\b", r"\1é\2", text, flags=re.I)
     if not re.search(r"\d", text):
         return text
     for pattern, repl in RULES:

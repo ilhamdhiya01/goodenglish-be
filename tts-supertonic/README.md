@@ -6,7 +6,8 @@ the backend, and only in the local `docker-compose.override.yml`.
 Same contract as Kokoro: `POST /speak {"text", "voice", "speed"}` → mono
 MP3, 422 `bad_text` / `bad_voice` / `bad_speed`, 503 `busy`,
 `GET /health`. Two differences: only the app's two voices, `af_heart` (speaker
-1) and `am_michael` (speaker 6), the other six get 422 `bad_voice`; and the
+1) and `am_michael` (speaker 6), plus `am_fenrir` (speaker 8) for the landing
+page, the other five get 422 `bad_voice`; and the
 MP3 is 44.1 kHz at 160 kbps instead of 24 kHz at 48 (about 3.3× the size).
 
 What happens to a line, in order (`core.py`):

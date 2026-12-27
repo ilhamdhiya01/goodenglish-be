@@ -19,13 +19,15 @@ OUT_RATE = 44100  # the model's own rate
 BITRATE = "160k"
 NUM_STEPS = 8
 
-# The app's two voices (goodenglish-fe lib/tts/kokoro.types.ts) and, for each,
-# the Supertonic speaker plus the speed that takes as long as Kokoro does at
-# 0.8 and at 0.95 (measured on 8 full sentences, without the silence around
-# them). Other speeds go through the line between those two.
+# The app's two voices (goodenglish-fe lib/tts/voices.ts), a second man for the
+# landing page's call between two men, and, for each, the Supertonic speaker
+# plus the speed that takes as long as Kokoro does at 0.8 and at 0.95 (measured
+# on 8 full sentences, without the silence around them). Other speeds go
+# through the line between those two.
 VOICES = {
     "af_heart": (1, ((0.8, 0.796), (0.95, 0.945))),
     "am_michael": (6, ((0.8, 0.72), (0.95, 0.864))),
+    "am_fenrir": (8, ((0.8, 0.847), (0.95, 1.044))),
 }
 
 # Silence around the speech is digital silence (about -90 dB), so a low

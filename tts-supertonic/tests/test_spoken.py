@@ -71,6 +71,12 @@ def test_text_without_digits_is_untouched():
         assert spoken(t) == t
 
 
+def test_latte_keeps_its_last_vowel():
+    assert spoken("Two lattes and an iced latte, please.") == "Two lattés and an iced latté, please."
+    assert spoken("Latte art") == "Latté art"
+    assert spoken("latter") == "latter"
+
+
 def test_ordinals():
     assert [ordinal(n) for n in (1, 2, 3, 12, 20, 21, 30, 100)] == [
         "first", "second", "third", "twelfth", "twentieth", "twenty-first",
