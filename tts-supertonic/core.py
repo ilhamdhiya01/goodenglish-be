@@ -6,6 +6,7 @@ no model."""
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 
 import numpy as np
@@ -36,6 +37,25 @@ SPEECH_DB = -55.0
 LEAD_SEC = 0.06
 TAIL_SEC = 0.10
 FADE_SEC = 0.005
+
+# The model often runs through full stops and commas, so each sentence, and each
+# longer part between commas, is made on its own and joined with this much
+# silence. The voice fading out and in is already heard as a pause of about
+# 0.25 s, enough for a comma.
+SENTENCE_GAP_SEC = 0.15
+COMMA_GAP_SEC = 0.0
+COMMA_WORDS = 3  # on both sides; "Hi, Mark" and "..., please?" stay whole
+SENTENCE_END = re.compile(
+    r"(?:(?<=[.!?…])|(?<=[.!?…][\"”’)]))"
+    r"(?<!\bMr\.)(?<!\bMrs\.)(?<!\bMs\.)(?<!\bDr\.)(?<!\bSt\.)"
+    r"(?<!\ba\.m\.)(?<!\bp\.m\.)(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bvs\.)\s+"
+)
+
+# Short phrases come out 15-35% faster than Kokoro's at the speeds in VOICES.
+# Up to SHORT letters they are asked this much slower, from LONG letters on not
+# at all. Single words are about right already.
+SHORT, LONG = 25, 55
+SHORT_PACE = 0.74
 
 # Loudness (active_db) of every line, chosen by ear: 6 dB above Kokoro's.
 LOUDNESS_DB = -15.5
@@ -70,6 +90,31 @@ def model_speed(voice: str, speed: float) -> float:
     return round(y0 + (speed - x0) * (y1 - y0) / (x1 - x0), 3)
 
 
+def pace(phrase: str) -> float:
+    """What the model's speed is multiplied by for a phrase this long."""
+    if " " not in phrase:
+        return 1.0
+    return float(np.interp(len(phrase), (SHORT, LONG), (SHORT_PACE, 1.0)))
+
+
+def phrases(text: str) -> list[tuple[str, float]]:
+    """The parts to make one by one, each with the silence after it."""
+    out: list[tuple[str, float]] = []
+    sentences = [s for s in SENTENCE_END.split(text) if re.search(r"\w", s)]
+    for sentence in sentences or [text]:
+        part = ""
+        rest = re.split(r"(?<=,)\s+", sentence)
+        for i, bit in enumerate(rest):
+            part = f"{part} {bit}".strip()
+            left = " ".join(rest[i + 1 :])
+            if min(len(part.split()), len(left.split())) >= COMMA_WORDS:
+                out.append((part, COMMA_GAP_SEC))
+                part = ""
+        out.append((part, SENTENCE_GAP_SEC))
+    out[-1] = (out[-1][0], 0.0)
+    return out
+
+
 def frame_db(samples: np.ndarray, rate: int) -> np.ndarray:
     """Level of each 10 ms, in dB below full scale."""
     n = rate // 100
@@ -88,11 +133,13 @@ def speech_bounds(samples: np.ndarray, rate: int) -> tuple[int, int]:
     return int(loud[0]) * n, int(loud[-1] + 1) * n
 
 
-def trim(samples: np.ndarray, rate: int) -> np.ndarray:
+def trim(
+    samples: np.ndarray, rate: int, lead: float = LEAD_SEC, tail: float = TAIL_SEC
+) -> np.ndarray:
     """Cuts the silence around the speech, keeping a short pause."""
     start, end = speech_bounds(samples, rate)
-    start = max(0, start - int(LEAD_SEC * rate))
-    end = min(len(samples), end + int(TAIL_SEC * rate))
+    start = max(0, start - int(lead * rate))
+    end = min(len(samples), end + int(tail * rate))
     out = samples[start:end].copy()
     fade = min(int(FADE_SEC * rate), len(out) // 2)
     if fade:
@@ -171,5 +218,13 @@ class Speaker:
         return samples, audio.sample_rate
 
     def speak(self, text: str, voice: str, speed: float) -> bytes:
-        samples, rate = self.raw(spoken(text), VOICES[voice][0], model_speed(voice, speed))
-        return encode_mp3(level(trim(samples, rate), rate), rate)
+        asked = model_speed(voice, speed)
+        parts = []
+        made = phrases(spoken(text))
+        for i, (phrase, gap) in enumerate(made):
+            samples, rate = self.raw(phrase, VOICES[voice][0], asked * pace(phrase))
+            lead = 0 if i else LEAD_SEC
+            tail = TAIL_SEC if i == len(made) - 1 else 0
+            parts.append(level(trim(samples, rate, lead, tail), rate))
+            parts.append(np.zeros(int(gap * rate), dtype=np.float32))
+        return encode_mp3(np.concatenate(parts), rate)

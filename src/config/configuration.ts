@@ -67,11 +67,11 @@ export default () => ({
         : process.env.TTS_URL) ?? ''
     ).replace(/\/+$/, ''),
     // Part of an audio file's name, and sent to the app, which keeps audio
-    // under it, so two voices never mix. Raise r1 when tts-supertonic/ starts
+    // under it, so two voices never mix. Raise r2 when tts-supertonic/ starts
     // to sound different (speaker, speed, number rules, trimming, loudness or
     // MP3 settings).
     version:
-      process.env.TTS_ENGINE === 'supertonic' ? 'supertonic3-r1' : 'kokoro',
+      process.env.TTS_ENGINE === 'supertonic' ? 'supertonic3-r2' : 'kokoro',
     // Where made audio is kept (a volume in production).
     dir: process.env.TTS_DIR ?? '',
     // speakAll asks line after line, so the cap is generous.

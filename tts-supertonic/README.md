@@ -14,11 +14,14 @@ What happens to a line, in order (`core.py`):
 
 1. `spoken.py` writes numbers, prices, times and years as words; the model
    misreads digits.
-2. The asked speed becomes the Supertonic speed that takes as long as Kokoro.
-   Full sentences match within about 15%. Single words do not get longer at a
-   lower speed.
-3. Silence around the speech is cut, leaving 0.06 s before and 0.10 s after.
-4. Every line gets the same loudness, chosen by ear and 6 dB above Kokoro's; a
+2. The line is cut at full stops and at commas between longer parts, because
+   the model often runs through them. Each part is made on its own.
+3. The asked speed becomes the Supertonic speed that takes as long as Kokoro.
+   Short phrases are slowed down more, since the model rushes them. Single
+   words do not get longer at a lower speed.
+4. Silence around the speech is cut, leaving 0.06 s before and 0.10 s after
+   the line, and the parts are joined with a pause.
+5. Every part gets the same loudness, chosen by ear and 6 dB above Kokoro's; a
    limiter holds the peaks down.
 
 The same text never sounds exactly the same twice, so a line that was

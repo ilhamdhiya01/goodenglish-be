@@ -21,7 +21,7 @@ describe('configuration: tts', () => {
   it('switches address and version together', () => {
     expect(tts('supertonic')).toMatchObject({
       url: 'http://tts-supertonic:8000',
-      version: 'supertonic3-r1',
+      version: 'supertonic3-r2',
     });
   });
 });
