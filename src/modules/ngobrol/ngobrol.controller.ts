@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  Put,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -16,14 +17,19 @@ import { ResponseMessage } from '../../common/decorators/response-message.decora
 import type { AccessContext } from '../../common/types/access-context';
 import {
   HelpNgobrolDto,
+  type NgobrolCorrection,
   NgobrolHelpDto,
+  NgobrolNotesDto,
   NgobrolPassDto,
   NgobrolPauseDto,
+  NgobrolTalkDto,
   NgobrolTextDto,
   NgobrolTimeDto,
   NgobrolUsageDto,
+  RemovedNgobrolDto,
   ResumeNgobrolDto,
   StartNgobrolDto,
+  TalkNgobrolDto,
   TranscribeNgobrolDto,
 } from './dto/ngobrol.dto';
 import { STT_MAX_BYTES, type UploadedAudio } from '../stt/stt.service';
@@ -43,6 +49,12 @@ export class NgobrolController {
     return this.ngobrol.usage(access);
   }
 
+  @Get('sessions')
+  @ResponseMessage('Ngobrol history retrieved successfully')
+  history(@CurrentAccess() access: AccessContext): Promise<NgobrolTalkDto[]> {
+    return this.ngobrol.history(access);
+  }
+
   @Post('sessions')
   @ResponseMessage('Ngobrol session started')
   start(
@@ -58,8 +70,9 @@ export class NgobrolController {
   pause(
     @CurrentAccess() access: AccessContext,
     @Param('id') id: string,
+    @Body() dto: TalkNgobrolDto,
   ): Promise<NgobrolPauseDto> {
-    return this.ngobrol.pause(access, id);
+    return this.ngobrol.pause(access, id, dto);
   }
 
   @Post('sessions/:id/resume')
@@ -109,7 +122,42 @@ export class NgobrolController {
   end(
     @CurrentAccess() access: AccessContext,
     @Param('id') id: string,
+    @Body() dto: TalkNgobrolDto,
   ): Promise<NgobrolTimeDto> {
-    return this.ngobrol.end(access, id);
+    return this.ngobrol.end(access, id, dto);
+  }
+
+  // Made in the background when the talk ends; this waits for them, or makes
+  // them again when that failed.
+  @Post('sessions/:id/notes')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Ngobrol notes retrieved successfully')
+  notes(
+    @CurrentAccess() access: AccessContext,
+    @Param('id') id: string,
+  ): Promise<NgobrolNotesDto> {
+    return this.ngobrol.notes(access, id);
+  }
+
+  @Put('sessions/:id/removed')
+  @ResponseMessage('Ngobrol corrections updated')
+  remove(
+    @CurrentAccess() access: AccessContext,
+    @Param('id') id: string,
+    @Body() dto: RemovedNgobrolDto,
+  ): Promise<void> {
+    return this.ngobrol.remove(access, id, dto);
+  }
+
+  // Hands the corrections to "Buku kesalahanku", the first time only: two
+  // devices must not save them twice.
+  @Post('sessions/:id/mistakes')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Ngobrol mistakes taken')
+  mistakes(
+    @CurrentAccess() access: AccessContext,
+    @Param('id') id: string,
+  ): Promise<NgobrolCorrection[]> {
+    return this.ngobrol.mistakes(access, id);
   }
 }

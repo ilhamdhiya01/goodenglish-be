@@ -14,9 +14,9 @@ import type {
 // into a clean 502 (and a retry), never reach the learner half-formed. Each
 // parser throws on anything it can't use and tidies what it can.
 
-type Obj = Record<string, unknown>;
+export type Obj = Record<string, unknown>;
 
-const parseObject = (raw: string | undefined): Obj => {
+export const parseObject = (raw: string | undefined): Obj => {
   const json: unknown = JSON.parse(raw ?? '');
   if (!json || typeof json !== 'object' || Array.isArray(json)) {
     throw new Error('Malformed roleplay result');
@@ -24,8 +24,9 @@ const parseObject = (raw: string | undefined): Obj => {
   return json as Obj;
 };
 
-const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+export const str = (v: unknown): string =>
+  typeof v === 'string' ? v.trim() : '';
+export const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 export interface ParsedTurn {
   reply: string;
@@ -80,13 +81,13 @@ export interface ParsedSummary {
 
 // Compares words only: case, punctuation and apostrophes ("im" / "I'm") are
 // what speech recognition gets wrong, not the learner.
-const words = (s: string) =>
+export const words = (s: string) =>
   s
     .toLowerCase()
     .replace(/['’]/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
-const same = (a: string, b: string) => words(a) === words(b);
+export const same = (a: string, b: string) => words(a) === words(b);
 
 // `phrases`: the scenario's key phrases; only those can be "used".
 export const parseSummary = (

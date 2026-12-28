@@ -29,6 +29,9 @@ jest.mock('../../common/prisma/prisma.service', () => ({
 }));
 jest.mock('../ai/ai-settings.service', () => ({ AiSettingsService: class {} }));
 
+jest.mock('../../generated/prisma/client', () => ({
+  Prisma: { DbNull: 'DbNull' },
+}));
 jest.mock('@nestjs/config', () => ({ ConfigService: class {} }));
 
 const createPass = jest.fn();
@@ -67,6 +70,11 @@ const row = (o: object = {}) => ({
   lostSec: 0,
   pausedAt: null as Date | null,
   endedAt: null as Date | null,
+  transcript: null as object[] | null,
+  turns: 0,
+  notes: null as object | null,
+  removed: [] as number[],
+  mistakesTaken: false,
   ...o,
 });
 
@@ -458,6 +466,200 @@ describe('NgobrolService', () => {
       await expect(code(go())).resolves.toBe('ngobrol_help_rate_limited');
       expect(generateContent).toHaveBeenCalledTimes(HELPS_PER_MIN);
       await expect(code(ask(HELP, ended(80))())).resolves.toBe('ngobrol_ended');
+    });
+  });
+
+  describe('notes', () => {
+    const talk = [
+      { role: 'ai' as const, text: 'What do you do in the morning?' },
+      {
+        role: 'user' as const,
+        text: 'I am usually wake up at six. I like tea.',
+      },
+      { role: 'ai' as const, text: 'And your brother?' },
+      { role: 'user' as const, text: 'He is go to school by bus.' },
+    ];
+    const correction = (
+      original: string,
+      corrected: string,
+      rule = 'none',
+    ) => ({
+      original,
+      corrected,
+      explanation_id: 'Tidak perlu “am”.',
+      category: 'am-is-are',
+      rule,
+    });
+    const TWICE = 'aturan-dasar/jangan-be-dobel';
+    const answer = (o: object = {}) => ({
+      text: JSON.stringify({
+        summary_id: 'Kamu menceritakan pagimu.',
+        corrections: [
+          correction(
+            'I am usually wake up at six.',
+            'I usually wake up at six.',
+            TWICE,
+          ),
+          correction('He is go to school by bus.', 'He goes by bus.', TWICE),
+          correction('I has a cat.', 'I have a cat.'), // never said
+          correction('i like tea', 'I like tea.'), // only capitals
+        ],
+        natural: null,
+        ...o,
+      }),
+    });
+    const running = (o: object = {}) =>
+      row({ usedSec: 0, connectedAt: ago(60), ...o });
+    /** Lets what runs in the background finish. */
+    const settle = () => jest.advanceTimersByTimeAsync(0);
+
+    it('keeps the text at the end and writes the notes by itself', async () => {
+      const { service, db } = setup({ session: running() });
+      generateContent.mockResolvedValue(answer());
+      await service.end(access(), 's1', { transcript: talk });
+      expect(db.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            usedSec: 60,
+            connectedAt: null,
+            endedAt: NOW,
+            transcript: talk,
+            turns: 2,
+          },
+        }),
+      );
+      await settle();
+      expect(db.updateMany).toHaveBeenLastCalledWith({
+        where: { id: 's1', notes: { equals: 'DbNull' } },
+        data: {
+          notes: {
+            summary: 'Kamu menceritakan pagimu.',
+            // One rule broken twice is one correction; the invented quote and
+            // the change of capitals are gone.
+            corrections: [
+              {
+                id: 0,
+                original: 'I am usually wake up at six.',
+                corrected: 'I usually wake up at six.',
+                explanation: 'Tidak perlu “am”.',
+                category: 'am-is-are',
+                rule: TWICE,
+                times: 2,
+              },
+            ],
+            natural: null,
+          },
+        },
+      });
+    });
+
+    it('uses the text of the last pause when the end brings none', async () => {
+      const { service } = setup({
+        session: row({ usedSec: 60, transcript: talk, turns: 2 }),
+      });
+      generateContent.mockResolvedValue(answer());
+      await service.end(access(), 's1');
+      await settle();
+      expect(generateContent).toHaveBeenCalledTimes(1);
+    });
+
+    it('writes none for a short talk or one without an answer', async () => {
+      await setup({
+        session: running({ connectedAt: ago(20) }),
+      }).service.end(access(), 's1', { transcript: talk });
+      await setup({ session: running() }).service.end(access(), 's1', {
+        transcript: talk.slice(0, 1),
+      });
+      await settle();
+      expect(generateContent).not.toHaveBeenCalled();
+      for (const s of [row({ usedSec: 60, turns: 2 }), ended(60)]) {
+        expect(
+          await code(setup({ session: s }).service.notes(access(), 's1')),
+        ).toBe('ngobrol_no_notes');
+      }
+    });
+
+    const over = (o: object = {}) =>
+      row({ usedSec: 60, endedAt: ago(5), transcript: talk, turns: 2, ...o });
+
+    it('waits for notes being written instead of asking twice', async () => {
+      const { service } = setup({ session: over() });
+      let done!: (r: object) => void;
+      generateContent.mockReturnValue(new Promise((r) => (done = r)));
+      const both = [1, 2].map(() => service.notes(access(), 's1'));
+      await settle();
+      done(answer());
+      const [a, b] = await Promise.all(both);
+      expect(a.notes?.corrections).toHaveLength(1);
+      expect(b.notes).toEqual(a.notes);
+      expect(generateContent).toHaveBeenCalledTimes(1);
+    });
+
+    it('answers null when the AI fails, and can be asked again', async () => {
+      const { service } = setup({ session: over() });
+      generateContent.mockRejectedValueOnce(new Error('503'));
+      await expect(service.notes(access(), 's1')).resolves.toMatchObject({
+        notes: null,
+        transcript: talk,
+      });
+      generateContent.mockResolvedValue(answer());
+      const { notes } = await service.notes(access(), 's1');
+      expect(notes?.summary).toBe('Kamu menceritakan pagimu.');
+    });
+
+    it('never shows a summary in English', async () => {
+      const { service } = setup({ session: over() });
+      generateContent.mockResolvedValue(
+        answer({ summary_id: 'The learner talked about tea.' }),
+      );
+      const { notes } = await service.notes(access(), 's1');
+      expect(notes?.summary).toMatch(/^Kamu/);
+    });
+
+    const saved = {
+      summary: 'Kamu …',
+      natural: null,
+      corrections: [{ id: 0 }, { id: 1 }],
+    };
+
+    it('hands the mistakes over once, without the removed ones', async () => {
+      const { service, db } = setup({
+        session: over({ notes: saved, removed: [1] }),
+      });
+      await expect(service.mistakes(access(), 's1')).resolves.toEqual([
+        { id: 0 },
+      ]);
+      db.updateMany.mockResolvedValue({ count: 0 }); // the other device
+      await expect(service.mistakes(access(), 's1')).resolves.toEqual([]);
+    });
+
+    it('lists the finished talks without their text', async () => {
+      const { service, db } = setup();
+      db.findMany.mockResolvedValue([
+        over({ notes: saved, removed: [1], createdAt: NOW }),
+        over({ notes: saved, removed: [0, 1], createdAt: NOW }),
+        over({ createdAt: NOW }),
+      ]);
+      const list = await service.history(access());
+      expect(list.map((t) => [t.corrections, t.fresh])).toEqual([
+        [1, true],
+        [0, false],
+        [null, false],
+      ]);
+      expect(list[0]).not.toHaveProperty('transcript');
+    });
+
+    it("keeps someone else's talk closed", async () => {
+      const { service, db } = setup({ session: over({ notes: saved }) });
+      const other = access({ tokenId: 't2' });
+      for (const p of [
+        service.notes(other, 's1'),
+        service.mistakes(other, 's1'),
+        service.remove(other, 's1', { removed: [0] }),
+      ]) {
+        await expect(p).rejects.toBeInstanceOf(NotFoundException);
+      }
+      expect(db.update).not.toHaveBeenCalled();
     });
   });
 

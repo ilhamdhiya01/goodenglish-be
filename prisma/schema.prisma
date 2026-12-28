@@ -324,6 +324,17 @@ model NgobrolSession {
   connects      Int         @default(1)
   pausedAt      DateTime?
   endedAt       DateTime?
+  // What was said ({role, text}[]), sent by the browser at a pause and at the
+  // end. Never any sound.
+  transcript    Json?
+  // How many times the learner spoke in it.
+  turns         Int         @default(0)
+  // The AI's notes on it; null = not made yet.
+  notes         Json?
+  // Corrections the learner said they never said, by id.
+  removed       Int[]       @default([])
+  // The corrections were handed to "Buku kesalahanku" (once, on one device).
+  mistakesTaken Boolean     @default(false)
   createdAt     DateTime    @default(now())
 
   @@index([accessTokenId, day])

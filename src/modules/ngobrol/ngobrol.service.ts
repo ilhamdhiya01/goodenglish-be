@@ -16,11 +16,12 @@ import { assertLevelOpen } from '../../common/levels/effective-levels';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { LevelWire } from '../../common/token/access-enums';
 import type { AccessContext } from '../../common/types/access-context';
-import type { NgobrolSession } from '../../generated/prisma/client';
+import { type NgobrolSession, Prisma } from '../../generated/prisma/client';
 import { Menu } from '../../generated/prisma/enums';
 import { jakartaDay } from '../ai/ai-quota.service';
 import { AiSettingsService } from '../ai/ai-settings.service';
 import { createGemini } from '../ai/gemini.client';
+import { transcriptText } from '../roleplay/roleplay.prompts';
 import {
   SttRateLimiter,
   SttService,
@@ -28,15 +29,22 @@ import {
 } from '../stt/stt.service';
 import {
   HelpNgobrolDto,
+  type NgobrolCorrection,
   NgobrolHelpDto,
+  type NgobrolLineDto,
+  type NgobrolNotes,
+  NgobrolNotesDto,
   NgobrolPassDto,
   NgobrolPauseDto,
+  NgobrolTalkDto,
   NgobrolTextDto,
   type NgobrolTopic,
   NgobrolTimeDto,
   NgobrolUsageDto,
+  RemovedNgobrolDto,
   ResumeNgobrolDto,
   StartNgobrolDto,
+  TalkNgobrolDto,
   type WaitSeconds,
 } from './dto/ngobrol.dto';
 import {
@@ -45,6 +53,7 @@ import {
   ngobrolInstruction,
   parseHelp,
 } from './ngobrol.prompt';
+import { NOTES_SCHEMA, notesInstruction, parseNotes } from './ngobrol.notes';
 
 export const NGOBROL_MODEL = 'gemini-4-live';
 const VOICE = 'Aoede';
@@ -74,11 +83,15 @@ const PASS_TIMEOUT_MS = 10_000;
 /** Recordings per token per minute: one per short pause and one per turn. */
 export const TEXTS_PER_MIN = 40;
 // Not the model from Admin: these are many small questions, and they must not
-// use up what Tanya AI may ask in a day.
+// use up what Tanya AI may ask in a day. Writes the notes too.
 export const HELP_MODEL = 'gemini-3.5-flash-lite';
 /** "Arti" and "Bantu aku" per token per minute. */
 export const HELPS_PER_MIN = 20;
 const HELP_TIMEOUT_MS = 6_000;
+/** Retries included. */
+const NOTES_TIMEOUT_MS = 40_000;
+/** Talks shown in "Riwayat ngobrol". */
+export const HISTORY_MAX = 50;
 /** The last words may still come in this long after the end. */
 const LAST_TEXT_MS = 60_000;
 
@@ -106,17 +119,44 @@ const elapsed = (s: Clock, now: Date): number =>
 const resumesLeft = (connects: number, usedSec: number) =>
   Math.max(0, MAX_CONNECTS + Math.floor(usedSec / SEC_PER_CONNECT) - connects);
 
+/** What was said, to store with the talk; nothing when it wasn't sent. */
+const said = ({ transcript }: TalkNgobrolDto) =>
+  transcript && {
+    transcript: transcript.map(({ role, text }) => ({ role, text })),
+    turns: transcript.filter((l) => l.role === 'user').length,
+  };
+
+const pauseLimit = () => new Date(Date.now() - PAUSE_MAX_MS);
+
+/** Long enough for notes, and it can't go on any more. */
+const FINISHED = () => ({
+  usedSec: { gte: QUOTA_SEC },
+  turns: { gt: 0 },
+  // A phone may close the page during a pause, so the end never comes.
+  OR: [{ endedAt: { not: null } }, { pausedAt: { lt: pauseLimit() } }],
+});
+
+const kept = (s: Pick<NgobrolSession, 'notes' | 'removed'>) =>
+  s.notes
+    ? (s.notes as unknown as NgobrolNotes).corrections.filter(
+        (c) => !s.removed.includes(c.id),
+      )
+    : null;
+
 const time = (usedSec: number) =>
   new NgobrolTimeDto({ usedSec, remainingSec: MAX_SEC - usedSec });
 
 // "Ngobrol Live": a voice talk with Gemini Live. The browser connects to
 // Google itself with a one-use pass made here, so the API key stays on the
-// server. No sound or text of the talk is kept.
+// server. The text of the talk is kept for the notes and the history; the
+// sound never is.
 @Injectable()
 export class NgobrolService {
   private readonly logger = new Logger(NgobrolService.name);
   private readonly texts = new SttRateLimiter(TEXTS_PER_MIN);
   private readonly helps = new SttRateLimiter(HELPS_PER_MIN);
+  /** Notes being written, by talk: the end starts it, the page waits for it. */
+  private readonly writing = new Map<string, Promise<NgobrolNotes | null>>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -289,7 +329,7 @@ export class NgobrolService {
   // since it was read, so no seconds are counted twice or lost.
   private async save(
     s: NgobrolSession,
-    data: Partial<NgobrolSession>,
+    data: Prisma.NgobrolSessionUpdateManyMutationInput,
   ): Promise<void> {
     const { count } = await this.prisma.ngobrolSession.updateMany({
       where: {
@@ -305,7 +345,11 @@ export class NgobrolService {
     }
   }
 
-  async pause(access: AccessContext, id: string): Promise<NgobrolPauseDto> {
+  async pause(
+    access: AccessContext,
+    id: string,
+    dto: TalkNgobrolDto = {},
+  ): Promise<NgobrolPauseDto> {
     const s = await this.owned(access, id);
     const paused = (usedSec: number) =>
       new NgobrolPauseDto({
@@ -315,7 +359,12 @@ export class NgobrolService {
     if (!s.connectedAt) return paused(s.usedSec); // already paused or ended
     const now = new Date();
     const usedSec = elapsed(s, now);
-    await this.save(s, { usedSec, connectedAt: null, pausedAt: now });
+    await this.save(s, {
+      usedSec,
+      connectedAt: null,
+      pausedAt: now,
+      ...said(dto),
+    });
     return paused(usedSec);
   }
 
@@ -373,13 +422,149 @@ export class NgobrolService {
     });
   }
 
-  async end(access: AccessContext, id: string): Promise<NgobrolTimeDto> {
+  async end(
+    access: AccessContext,
+    id: string,
+    dto: TalkNgobrolDto = {},
+  ): Promise<NgobrolTimeDto> {
     const s = await this.owned(access, id);
-    if (s.endedAt) return time(s.usedSec);
+    // Sent again after a lost network, or ended by another tab: its text is
+    // still welcome.
+    if (s.endedAt && (s.transcript || !dto.transcript)) return time(s.usedSec);
     const now = new Date();
     const usedSec = elapsed(s, now);
-    await this.save(s, { usedSec, connectedAt: null, endedAt: now });
+    const talk = said(dto) ?? { transcript: s.transcript, turns: s.turns };
+    await this.save(s, {
+      usedSec,
+      connectedAt: null,
+      endedAt: s.endedAt ?? now,
+      ...said(dto),
+    });
+    // Not waited for: the notes are made even when the page is closed.
+    if (usedSec >= QUOTA_SEC && talk.turns) {
+      void this.writeNotes({ ...s, ...talk });
+    }
     return time(usedSec);
+  }
+
+  async history(access: AccessContext): Promise<NgobrolTalkDto[]> {
+    assertNgobrol(access);
+    const talks = await this.prisma.ngobrolSession.findMany({
+      where: { accessTokenId: access.tokenId, ...FINISHED() },
+      omit: { transcript: true },
+      orderBy: { createdAt: 'desc' },
+      take: HISTORY_MAX,
+    });
+    return talks.map((s) => {
+      const corrections = kept(s)?.length ?? null;
+      return new NgobrolTalkDto({
+        id: s.id,
+        topic: s.topic,
+        level: s.level,
+        startedAt: s.createdAt,
+        usedSec: s.usedSec,
+        turns: s.turns,
+        corrections,
+        fresh: !!corrections && !s.mistakesTaken,
+      });
+    });
+  }
+
+  async notes(access: AccessContext, id: string): Promise<NgobrolNotesDto> {
+    const s = await this.owned(access, id);
+    const over = s.endedAt || (s.pausedAt && s.pausedAt < pauseLimit());
+    if (!over || s.usedSec < QUOTA_SEC || !s.turns) {
+      throw fail('ngobrol_no_notes');
+    }
+    let notes = s.notes as unknown as NgobrolNotes | null;
+    if (!notes) {
+      if (!this.writing.has(id) && !this.helps.take(access.tokenId)) {
+        throw new HttpException(
+          { field: '', message: 'ngobrol_help_rate_limited' },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      notes = await this.writeNotes(s);
+    }
+    return new NgobrolNotesDto({
+      notes,
+      transcript: s.transcript as unknown as NgobrolLineDto[],
+      removed: s.removed,
+    });
+  }
+
+  /** One at a time per talk; null when it failed. */
+  private writeNotes(
+    s: Pick<NgobrolSession, 'id' | 'level' | 'transcript'>,
+  ): Promise<NgobrolNotes | null> {
+    const going = this.writing.get(s.id);
+    if (going) return going;
+    const made = this.makeNotes(s)
+      .catch((err: unknown) => {
+        this.logger.error(err instanceof Error ? err.message : err);
+        return null;
+      })
+      .finally(() => this.writing.delete(s.id));
+    this.writing.set(s.id, made);
+    return made;
+  }
+
+  private async makeNotes(
+    s: Pick<NgobrolSession, 'id' | 'level' | 'transcript'>,
+  ): Promise<NgobrolNotes | null> {
+    const lines = s.transcript as unknown as NgobrolLineDto[];
+    const { text } = await createGemini(
+      await this.apiKey(),
+    ).models.generateContent({
+      model: HELP_MODEL,
+      contents: [{ role: 'user', parts: [{ text: transcriptText(lines) }] }],
+      config: {
+        systemInstruction: notesInstruction(s.level as LevelWire),
+        responseMimeType: 'application/json',
+        responseJsonSchema: NOTES_SCHEMA,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        temperature: 0.2,
+        maxOutputTokens: 4096,
+        abortSignal: AbortSignal.timeout(NOTES_TIMEOUT_MS),
+      },
+    });
+    const notes = parseNotes(text, lines);
+    // Notes that are there already stay: their corrections may be in "Buku
+    // kesalahanku", and `removed` counts on their ids.
+    const { count } = await this.prisma.ngobrolSession.updateMany({
+      where: { id: s.id, notes: { equals: Prisma.DbNull } },
+      data: { notes: notes as unknown as Prisma.InputJsonObject },
+    });
+    if (count) return notes;
+    const now = await this.prisma.ngobrolSession.findUnique({
+      where: { id: s.id },
+    });
+    return (now?.notes ?? null) as unknown as NgobrolNotes | null;
+  }
+
+  async remove(
+    access: AccessContext,
+    id: string,
+    dto: RemovedNgobrolDto,
+  ): Promise<void> {
+    await this.owned(access, id);
+    await this.prisma.ngobrolSession.update({
+      where: { id },
+      data: { removed: dto.removed },
+    });
+  }
+
+  async mistakes(
+    access: AccessContext,
+    id: string,
+  ): Promise<NgobrolCorrection[]> {
+    const s = await this.owned(access, id);
+    if (!s.notes) return [];
+    const { count } = await this.prisma.ngobrolSession.updateMany({
+      where: { id, mistakesTaken: false },
+      data: { mistakesTaken: true },
+    });
+    return count ? (kept(s) ?? []) : [];
   }
 
   /** "Arti" and "Bantu aku": what the AI said, and how to begin an answer. */
