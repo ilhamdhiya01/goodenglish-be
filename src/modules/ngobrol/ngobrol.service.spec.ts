@@ -11,6 +11,7 @@ import type { AccessContext } from '../../common/types/access-context';
 import type { SttService, UploadedAudio } from '../stt/stt.service';
 import type { AiSettingsService } from '../ai/ai-settings.service';
 import {
+  LOST_MAX_SEC,
   MAX_CONNECTS,
   MAX_SEC,
   NGOBROL_MODEL,
@@ -57,6 +58,7 @@ const row = (o: object = {}) => ({
   usedSec: 0,
   connectedAt: null as Date | null,
   connects: 1,
+  lostSec: 0,
   pausedAt: null as Date | null,
   endedAt: null as Date | null,
   ...o,
@@ -108,7 +110,6 @@ interface PassConfig {
     model: string;
     config: {
       systemInstruction: string;
-      sessionResumption: { handle?: string };
       realtimeInputConfig: {
         automaticActivityDetection: { silenceDurationMs: number };
       };
@@ -194,7 +195,7 @@ describe('NgobrolService', () => {
       });
       const c = passConfig();
       expect(c.uses).toBe(1);
-      expect(c.expireTime).toBe(ago(-(MAX_SEC + 15)).toISOString());
+      expect(c.expireTime).toBe(ago(-(MAX_SEC + 30)).toISOString());
       expect(c.liveConnectConstraints.model).toBe(NGOBROL_MODEL);
       const live = c.liveConnectConstraints.config;
       expect(live.systemInstruction).toContain('CEFR A2');
@@ -329,27 +330,37 @@ describe('NgobrolService', () => {
     const paused = (o: object = {}) =>
       row({ usedSec: 100, pausedAt: ago(60), ...o });
 
-    it('continues with the time left and the memory of the talk', async () => {
+    it('continues with the time left', async () => {
       const { service, db } = setup({ session: paused() });
       await expect(
-        service.resume(access(), 's1', { wait: 3, handle: 'h' }),
+        service.resume(access(), 's1', { wait: 3, lostSec: 50 }),
       ).resolves.toMatchObject({ id: 's1', remainingSec: 200 });
-      const c = passConfig();
-      expect(c.expireTime).toBe(ago(-215).toISOString());
-      expect(c.liveConnectConstraints.config.sessionResumption).toEqual({
-        handle: 'h',
-      });
+      expect(passConfig().expireTime).toBe(ago(-230).toISOString());
+      // The pause already stopped the clock, so nothing is given back.
       expect(db.updateMany.mock.calls[0]).toMatchObject([
-        { data: { usedSec: 100, connectedAt: NOW, connects: 2 } },
+        { data: { usedSec: 100, lostSec: 0, connectedAt: NOW, connects: 2 } },
       ]);
     });
 
-    it('counts the time since the start when the talk just dropped', async () => {
-      const { service } = setup({ session: row({ connectedAt: ago(50) }) });
-      await expect(
-        service.resume(access(), 's1', { wait: 2 }),
-      ).resolves.toMatchObject({ remainingSec: 250 });
-    });
+    it.each([
+      ['what the browser says', 20, 0, 20],
+      ['never more than the time since the start', 55, 0, 50],
+      ['a total of one minute per talk', 40, LOST_MAX_SEC - 15, 15],
+      ['nothing without a number', undefined, 0, 0],
+    ])(
+      'gives back time after a drop: %s',
+      async (_name, lostSec, before, back) => {
+        const { service, db } = setup({
+          session: row({ usedSec: 90, connectedAt: ago(50), lostSec: before }),
+        });
+        await expect(
+          service.resume(access(), 's1', { wait: 2, lostSec }),
+        ).resolves.toMatchObject({ remainingSec: MAX_SEC - 140 + back });
+        expect(db.updateMany.mock.calls[0]).toMatchObject([
+          { data: { usedSec: 140 - back, lostSec: before + back } },
+        ]);
+      },
+    );
 
     it.each([
       ['ngobrol_ended', { endedAt: NOW }],

@@ -1,4 +1,4 @@
-import { IsIn, IsOptional, IsString, Matches } from 'class-validator';
+import { IsIn, IsInt, IsOptional, Min } from 'class-validator';
 import {
   LEVEL_WIRE_VALUES,
   type LevelWire,
@@ -33,12 +33,12 @@ export class ResumeNgobrolDto {
   @IsIn(WAIT_SECONDS)
   wait!: WaitSeconds;
 
-  // Google's `sessionResumptionUpdate.newHandle`: the AI remembers the talk.
-  // Without it (the talk dropped before the first one came) it starts afresh.
+  // Seconds since the talk dropped, given back up to LOST_MAX_SEC per talk.
+  // Ignored after a pause: the clock already stood still.
   @IsOptional()
-  @IsString()
-  @Matches(/^[\w./+=-]{1,512}$/)
-  handle?: string;
+  @IsInt()
+  @Min(0)
+  lostSec?: number;
 }
 
 export class TranscribeNgobrolDto {

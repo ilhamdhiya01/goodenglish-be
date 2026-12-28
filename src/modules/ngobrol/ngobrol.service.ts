@@ -52,10 +52,13 @@ export const PAUSE_MAX_MS = 10 * 60_000;
 // once can keep talking on the old pass; this cap and STARTS_FACTOR bound it.
 // Route the voice through our server if that is ever abused.
 export const MAX_CONNECTS = 6;
+/** Time given back per talk when the connection dropped. The browser says how
+ * long it was, so it is capped. */
+export const LOST_MAX_SEC = 60;
 // The pass must be used within this time, and outlives the talk by GRACE_MS
-// so the AI's last sentence isn't cut.
+// so the learner can finish and the AI can say goodbye.
 const CONNECT_MS = 60_000;
-const GRACE_MS = 15_000;
+const GRACE_MS = 30_000;
 const PASS_TIMEOUT_MS = 10_000;
 /** Recordings per token per minute: one per short pause and one per turn. */
 export const TEXTS_PER_MIN = 40;
@@ -118,7 +121,6 @@ export class NgobrolService {
       topic: NgobrolTopic;
       wait: WaitSeconds;
       remainingSec: number;
-      handle?: string;
     },
   ): Promise<string> {
     const now = Date.now();
@@ -151,7 +153,6 @@ export class NgobrolService {
                 triggerTokens: '6000',
                 slidingWindow: { targetTokens: '3000' },
               },
-              sessionResumption: opts.handle ? { handle: opts.handle } : {},
             },
           },
         },
@@ -292,8 +293,10 @@ export class NgobrolService {
     return time(usedSec);
   }
 
-  // Also used when the connection dropped, without a pause before it: the
-  // time since then counts, the server can't know when it broke.
+  // Also used when the connection dropped, without a pause before it. The new
+  // pass knows nothing of the talk: the browser tells the AI what was said.
+  // (Google's own resumption refuses while it still thinks the old connection
+  // is alive, which is what a lost network looks like.)
   async resume(
     access: AccessContext,
     id: string,
@@ -303,7 +306,15 @@ export class NgobrolService {
     if (s.endedAt) {
       throw new ConflictException({ field: '', message: 'ngobrol_ended' });
     }
-    const usedSec = elapsed(s, new Date());
+    const now = new Date();
+    const lost = s.connectedAt
+      ? Math.min(
+          dto.lostSec ?? 0,
+          LOST_MAX_SEC - s.lostSec,
+          Math.round((now.getTime() - s.connectedAt.getTime()) / 1000),
+        )
+      : 0;
+    const usedSec = elapsed(s, now) - lost;
     if (usedSec >= MAX_SEC) throw fail('ngobrol_time_up');
     if (
       !s.connectedAt &&
@@ -319,11 +330,11 @@ export class NgobrolService {
       level: s.level as LevelWire,
       topic: s.topic as NgobrolTopic,
       wait: dto.wait,
-      handle: dto.handle,
       remainingSec,
     });
     await this.save(s, {
       usedSec,
+      lostSec: s.lostSec + lost,
       connectedAt: new Date(),
       pausedAt: null,
       connects: s.connects + 1,

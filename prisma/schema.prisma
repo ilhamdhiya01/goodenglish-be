@@ -318,6 +318,8 @@ model NgobrolSession {
   usedSec       Int         @default(0)
   // Set while a pass is running; null when paused or ended.
   connectedAt   DateTime?
+  // Seconds given back after dropped connections.
+  lostSec       Int         @default(0)
   // Passes given out for this talk (start, then one per resume).
   connects      Int         @default(1)
   pausedAt      DateTime?
