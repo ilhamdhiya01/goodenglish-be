@@ -41,6 +41,24 @@ export class ResumeNgobrolDto {
   handle?: string;
 }
 
+export class TranscribeNgobrolDto {
+  // '1' = the learner may still be speaking: quick rather than precise.
+  @IsOptional()
+  @IsIn(['1'])
+  draft?: '1';
+}
+
+export class NgobrolTextDto {
+  // Exactly what was said, mistakes included; '' = no speech in it.
+  text!: string;
+  // false = from the quick model: ask again once the learner is done.
+  final!: boolean;
+
+  constructor(partial: Partial<NgobrolTextDto>) {
+    Object.assign(this, partial);
+  }
+}
+
 export class NgobrolUsageDto {
   // Talks this calendar week (Monday to Sunday WIB).
   used!: number;

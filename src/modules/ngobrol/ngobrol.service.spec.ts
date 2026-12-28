@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { PrismaService } from '../../common/prisma/prisma.service';
 import type { AccessContext } from '../../common/types/access-context';
+import type { SttService, UploadedAudio } from '../stt/stt.service';
 import type { AiSettingsService } from '../ai/ai-settings.service';
 import {
   MAX_CONNECTS,
@@ -16,12 +17,15 @@ import {
   NgobrolService,
   PAUSE_MAX_MS,
   STARTS_FACTOR,
+  TEXTS_PER_MIN,
 } from './ngobrol.service';
 
 jest.mock('../../common/prisma/prisma.service', () => ({
   PrismaService: class {},
 }));
 jest.mock('../ai/ai-settings.service', () => ({ AiSettingsService: class {} }));
+
+jest.mock('@nestjs/config', () => ({ ConfigService: class {} }));
 
 const createPass = jest.fn();
 jest.mock('@google/genai', () => ({
@@ -83,11 +87,16 @@ const setup = (
       .fn()
       .mockResolvedValue(o.key === null ? null : { apiKey: 'k', model: 'm' }),
   };
+  const stt = {
+    hasFast: true,
+    transcribe: jest.fn().mockResolvedValue({ text: 'I go yesterday.' }),
+  };
   const service = new NgobrolService(
     prisma as unknown as PrismaService,
     settings as unknown as AiSettingsService,
+    stt as unknown as SttService,
   );
-  return { service, db: ngobrolSession, tx };
+  return { service, db: ngobrolSession, tx, stt };
 };
 
 const start = { topic: 'makanan', level: 'pre', wait: 2 } as const;
@@ -361,6 +370,80 @@ describe('NgobrolService', () => {
         service.resume(access(), 's1', { wait: 2 }),
       ).rejects.toBeInstanceOf(BadGatewayException);
       expect(db.updateMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('transcribe', () => {
+    const file = { buffer: Buffer.from('x'), size: 1 } as UploadedAudio;
+
+    it('uses the quick model for a draft and the precise one after', async () => {
+      const { service, stt } = setup({ session: row({ connectedAt: ago(9) }) });
+      await expect(
+        service.transcribe(access(), 's1', file, true),
+      ).resolves.toEqual({ text: 'I go yesterday.', final: false });
+      expect(stt.transcribe).toHaveBeenLastCalledWith(
+        file,
+        'auto',
+        undefined,
+        true,
+      );
+      await expect(
+        service.transcribe(access(), 's1', file, false),
+      ).resolves.toMatchObject({ final: true });
+      // Without a quick one a draft is already as good as it gets.
+      stt.hasFast = false;
+      await expect(
+        service.transcribe(access(), 's1', file, true),
+      ).resolves.toMatchObject({ final: true });
+    });
+
+    it('answers an empty text when nothing was said', async () => {
+      const { service, stt } = setup({ session: row() });
+      stt.transcribe.mockRejectedValueOnce(
+        new HttpException({ field: 'audio', message: 'stt_no_speech' }, 422),
+      );
+      await expect(
+        service.transcribe(access(), 's1', file, false),
+      ).resolves.toEqual({ text: '', final: true });
+      stt.transcribe.mockRejectedValueOnce(
+        new HttpException({ field: 'audio', message: 'stt_busy' }, 503),
+      );
+      await expect(
+        service.transcribe(access(), 's1', file, false),
+      ).rejects.toMatchObject({ response: { message: 'stt_busy' } });
+    });
+
+    it('takes the last words shortly after the end, not later', async () => {
+      await expect(
+        setup({ session: row({ endedAt: ago(20) }) }).service.transcribe(
+          access(),
+          's1',
+          file,
+          false,
+        ),
+      ).resolves.toMatchObject({ text: 'I go yesterday.' });
+      await expect(
+        setup({ session: ended(100) }).service.transcribe(
+          access(),
+          's1',
+          file,
+          false,
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it("refuses someone else's talk and too many recordings", async () => {
+      const { service, stt } = setup({ session: row() });
+      await expect(
+        service.transcribe(access({ tokenId: 't2' }), 's1', file, true),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(stt.transcribe).not.toHaveBeenCalled();
+      for (let i = 0; i < TEXTS_PER_MIN; i++) {
+        await service.transcribe(access(), 's1', file, true);
+      }
+      await expect(
+        service.transcribe(access(), 's1', file, true),
+      ).rejects.toMatchObject({ status: 429 });
     });
   });
 });

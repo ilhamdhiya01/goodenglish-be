@@ -13,6 +13,8 @@ import { Menu } from '../../generated/prisma/enums';
 
 export const STT_LANGUAGES = ['en', 'id'] as const;
 export type SttLanguage = (typeof STT_LANGUAGES)[number];
+/** English unless it is clearly Indonesian (stt/core.py). */
+export type SttLanguageOrAuto = SttLanguage | 'auto';
 
 // Same caps as the stt service (stt/core.py), checked here first so an
 // oversized upload never leaves this process.
@@ -20,9 +22,9 @@ export const STT_MAX_BYTES = 5_000_000;
 // Same cap as the stt service's hint (stt/core.py HINT_MAX_CHARS).
 export const STT_HINT_MAX_CHARS = 200;
 
-export interface SttResult {
+export interface SttResult<L = SttLanguage> {
   text: string;
-  language: SttLanguage;
+  language: L;
   durationSec: number;
 }
 
@@ -89,11 +91,13 @@ export class SttRateLimiter {
 export class SttService {
   private readonly logger = new Logger(SttService.name);
   private readonly url: string;
+  private readonly fastUrl: string;
   private readonly timeoutMs: number;
   readonly limiter: SttRateLimiter;
 
   constructor(config: ConfigService) {
     this.url = config.get<string>('stt.url') ?? '';
+    this.fastUrl = config.get<string>('stt.fastUrl') ?? '';
     this.timeoutMs = config.get<number>('stt.timeoutMs') ?? 45000;
     this.limiter = new SttRateLimiter(
       config.get<number>('stt.ratePerMin') ?? 12,
@@ -128,14 +132,22 @@ export class SttService {
     }
   }
 
+  /** Whether quick texts have a service of their own. */
+  get hasFast(): boolean {
+    return !!this.fastUrl;
+  }
+
   /** `hint`: the phrase the learner should say, when known; turns on the
-   * stt service's checking mode (see stt/core.py). */
-  async transcribe(
+   * stt service's checking mode (see stt/core.py). `fast`: the quick model,
+   * when there is one. */
+  async transcribe<L extends SttLanguageOrAuto>(
     file: UploadedAudio,
-    language: SttLanguage,
+    language: L,
     hint?: string,
-  ): Promise<SttResult> {
-    if (!this.url) {
+    fast = false,
+  ): Promise<SttResult<L>> {
+    const url = (fast && this.fastUrl) || this.url;
+    if (!url) {
       throw new ServiceUnavailableException({
         field: '',
         message: 'stt_unavailable',
@@ -157,7 +169,7 @@ export class SttService {
 
     let res: Response;
     try {
-      res = await fetch(`${this.url}/api/transcribe`, {
+      res = await fetch(`${url}/api/transcribe`, {
         method: 'POST',
         body: form,
         signal: AbortSignal.timeout(this.timeoutMs),

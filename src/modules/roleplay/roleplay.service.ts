@@ -16,7 +16,11 @@ import { Menu } from '../../generated/prisma/enums';
 import type { RoleplaySession } from '../../generated/prisma/client';
 import { jakartaDay } from '../ai/ai-quota.service';
 import { AiRouterService } from '../ai/ai-router.service';
-import { SttService, type UploadedAudio } from '../stt/stt.service';
+import {
+  type SttResult,
+  SttService,
+  type UploadedAudio,
+} from '../stt/stt.service';
 import {
   FinishRoleplayDto,
   MAX_FINISH,
@@ -377,7 +381,7 @@ export class RoleplayService {
     if (!(await this.take(id, 'transcribeCount', MAX_TRANSCRIBE))) {
       throw fail('roleplay_transcribe_limit');
     }
-    let result: Awaited<ReturnType<SttService['transcribe']>>;
+    let result: SttResult;
     try {
       result = await this.stt.transcribe(file, dto.language ?? 'en');
     } catch (err) {

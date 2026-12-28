@@ -6,18 +6,24 @@ import {
   HttpStatus,
   Param,
   Post,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { AccessAuth } from '../../common/decorators/access-auth.decorator';
 import { CurrentAccess } from '../../common/decorators/current-access.decorator';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator';
 import type { AccessContext } from '../../common/types/access-context';
 import {
   NgobrolPassDto,
+  NgobrolTextDto,
   NgobrolTimeDto,
   NgobrolUsageDto,
   ResumeNgobrolDto,
   StartNgobrolDto,
+  TranscribeNgobrolDto,
 } from './dto/ngobrol.dto';
+import { STT_MAX_BYTES, type UploadedAudio } from '../stt/stt.service';
 import { NgobrolService } from './ngobrol.service';
 
 // "Ngobrol Live": live voice chat with the AI. The voice goes straight from
@@ -62,6 +68,25 @@ export class NgobrolController {
     @Body() dto: ResumeNgobrolDto,
   ): Promise<NgobrolPassDto> {
     return this.ngobrol.resume(access, id, dto);
+  }
+
+  // What the learner said, written down by our own Whisper: Google's text
+  // leaves words out. Nothing of it is kept.
+  @Post('sessions/:id/transcribe')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Ngobrol speech transcribed')
+  @UseInterceptors(
+    FileInterceptor('audio', {
+      limits: { fileSize: STT_MAX_BYTES, files: 1, fields: 2 },
+    }),
+  )
+  transcribe(
+    @CurrentAccess() access: AccessContext,
+    @Param('id') id: string,
+    @UploadedFile() file: UploadedAudio | undefined,
+    @Body() dto: TranscribeNgobrolDto,
+  ): Promise<NgobrolTextDto> {
+    return this.ngobrol.transcribe(access, id, file, dto.draft === '1');
   }
 
   @Post('sessions/:id/end')

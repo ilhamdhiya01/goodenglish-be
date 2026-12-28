@@ -21,6 +21,21 @@ services:
     image: goodenglish-stt:local
     ports:
       - '127.0.0.1:8100:8000'
+  # The quick one for Ngobrol Live: STT_FAST_URL=http://127.0.0.1:8102.
+  # Local only for now: whether the VPS has room for it isn't measured yet.
+  stt-fast:
+    image: goodenglish-stt:local
+    environment:
+      STT_MODEL: base
+    volumes:
+      - stt_models:/models
+    ports:
+      - '127.0.0.1:8102:8000'
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1024M
   # Same for the Kokoro voice: TTS_URL=http://127.0.0.1:8200.
   tts:
     build: ./tts

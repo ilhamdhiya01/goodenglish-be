@@ -53,6 +53,9 @@ export default () => ({
     // The faster-whisper container (stt/), reached over the Compose network.
     // Empty = the mic in Main peran answers 503 stt_unavailable.
     url: (process.env.STT_URL ?? '').replace(/\/+$/, ''),
+    // A second one with a smaller model, for the learner's words in Ngobrol
+    // Live while they still speak. Empty = the one above does both.
+    fastUrl: (process.env.STT_FAST_URL ?? '').replace(/\/+$/, ''),
     // Recordings per token per minute, across all sessions.
     ratePerMin: Number(process.env.STT_RATE_PER_MIN ?? 12),
     // A 60 s answer on 2 vCPU can take a while; beyond this → 504.

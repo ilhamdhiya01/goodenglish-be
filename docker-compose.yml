@@ -41,6 +41,8 @@ services:
     environment:
       # The speech-to-text service below, over the Compose network.
       STT_URL: ${STT_URL:-http://stt:8000}
+      # A second, quicker one for Ngobrol Live; empty = `stt` does both.
+      STT_FAST_URL: ${STT_FAST_URL:-}
       # The Kokoro voice service below, and where its audio is kept.
       TTS_URL: ${TTS_URL:-http://tts:8000}
       # TTS_ENGINE=supertonic in .env switches to the other voice service.

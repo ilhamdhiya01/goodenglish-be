@@ -22,7 +22,13 @@ import { jakartaDay } from '../ai/ai-quota.service';
 import { AiSettingsService } from '../ai/ai-settings.service';
 import { createGemini } from '../ai/gemini.client';
 import {
+  SttRateLimiter,
+  SttService,
+  type UploadedAudio,
+} from '../stt/stt.service';
+import {
   NgobrolPassDto,
+  NgobrolTextDto,
   type NgobrolTopic,
   NgobrolTimeDto,
   NgobrolUsageDto,
@@ -51,6 +57,10 @@ export const MAX_CONNECTS = 6;
 const CONNECT_MS = 60_000;
 const GRACE_MS = 15_000;
 const PASS_TIMEOUT_MS = 10_000;
+/** Recordings per token per minute: one per short pause and one per turn. */
+export const TEXTS_PER_MIN = 40;
+/** The last words may still come in this long after the end. */
+const LAST_TEXT_MS = 60_000;
 
 const assertNgobrol = (access: AccessContext): void => {
   if (!access.menus.includes(Menu.NGOBROL)) {
@@ -82,10 +92,12 @@ const time = (usedSec: number) =>
 @Injectable()
 export class NgobrolService {
   private readonly logger = new Logger(NgobrolService.name);
+  private readonly texts = new SttRateLimiter(TEXTS_PER_MIN);
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: AiSettingsService,
+    private readonly stt: SttService,
   ) {}
 
   private async apiKey(): Promise<string> {
@@ -331,5 +343,46 @@ export class NgobrolService {
     const usedSec = elapsed(s, now);
     await this.save(s, { usedSec, connectedAt: null, endedAt: now });
     return time(usedSec);
+  }
+
+  /** The learner's words, exactly as said. `draft`: they may go on talking. */
+  async transcribe(
+    access: AccessContext,
+    id: string,
+    file: UploadedAudio | undefined,
+    draft: boolean,
+  ): Promise<NgobrolTextDto> {
+    const s = await this.owned(access, id);
+    if (s.endedAt && Date.now() - s.endedAt.getTime() > LAST_TEXT_MS) {
+      throw new ConflictException({ field: '', message: 'ngobrol_ended' });
+    }
+    if (!file) throw fail('stt_no_speech');
+    if (!this.texts.take(access.tokenId)) {
+      throw new HttpException(
+        { field: 'audio', message: 'stt_rate_limited' },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    const final = !draft || !this.stt.hasFast;
+    try {
+      const { text } = await this.stt.transcribe(
+        file,
+        'auto',
+        undefined,
+        draft,
+      );
+      return new NgobrolTextDto({ text, final });
+    } catch (err) {
+      // A cough or a door is normal here, not an error.
+      const body = err instanceof HttpException && err.getResponse();
+      if (
+        body &&
+        typeof body === 'object' &&
+        (body as { message?: unknown }).message === 'stt_no_speech'
+      ) {
+        return new NgobrolTextDto({ text: '', final });
+      }
+      throw err;
+    }
   }
 }
