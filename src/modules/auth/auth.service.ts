@@ -149,7 +149,8 @@ export class AuthService {
         label: (id.name?.trim() || id.email.split('@')[0]).slice(0, 100),
         tokenHash: hash,
         tokenPrefix: prefix,
-        menus: Object.values(Menu),
+        // Ngobrol Live isn't open to learners yet.
+        menus: Object.values(Menu).filter((m) => m !== Menu.NGOBROL),
         levels: Object.values(Level),
         aiDailyLimit: COBA.tanya,
         roleplayDailyLimit: COBA.sesi,

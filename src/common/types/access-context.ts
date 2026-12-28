@@ -23,6 +23,8 @@ export interface AccessContext {
   aiDailyLimit: number | null;
   // "Main peran" sessions per day; null = unlimited.
   roleplayDailyLimit: number | null;
+  // "Ngobrol Live" talks per calendar week; null = unlimited.
+  ngobrolWeeklyLimit: number | null;
   // Next level only after passing the exam of the level before it.
   requireExam: boolean;
   // IANA time zone of the learning day.

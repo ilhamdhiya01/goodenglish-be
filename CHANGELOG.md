@@ -22,6 +22,8 @@ Tanda yang dipakai: **BREAKING** (FE harus ikut berubah), `[endpoint]`, `[databa
 - Perintah `pnpm tts:prepare` untuk membuat audio Bacaan dan Menyimak minggu ini lebih dulu, supaya pelajar tidak menunggu di hari pertama ganti suara. Bisa dihentikan dan dilanjutkan.
 - `[endpoint]` Data sesi kini memuat `ttsVersion`. `GET /tts` menerima `v` dan menjawab dengan header `X-TTS-Version`. Audio hanya boleh disimpan browser bila `v` sama dengan versi yang sedang dipakai. FE lama tetap jalan tanpa perubahan.
 - Cookie `akses` (role, menu, akhir masa coba) dipasang saat masuk dan diperbarui tiap `GET /auth/me`, supaya FE bisa mengalihkan halaman sebelum tampil. Hanya petunjuk untuk FE: izin tetap diperiksa ke database di tiap permintaan.
+- `[endpoint]` Ngobrol Live, ngobrol suara langsung dengan AI: `GET /ngobrol/usage`, `POST /ngobrol/sessions`, dan `POST /ngobrol/sessions/:id/pause`, `/resume`, `/end`. Satu obrolan paling lama 5 menit. Obrolan yang belum 30 detik tidak memotong jatah minggu itu.
+- `[database]` Menu `NGOBROL`, tabel `ngobrol_sessions`, dan kolom `ngobrolWeeklyLimit` di token akses (bawaan 3 obrolan per minggu, kosong = tanpa batas, bisa diatur admin). Menu ini belum diberikan ke token yang sudah ada maupun token coba gratis.
 
 ### Diubah
 

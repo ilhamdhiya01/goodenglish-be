@@ -369,7 +369,10 @@ describe('AuthService "Coba gratis"', () => {
         keptUntil: new Date('2027-03-30T17:00:00Z'),
       },
     });
-    expect(res.session.menus).toEqual(MENU_WIRE_VALUES);
+    // Every menu but Ngobrol Live, which isn't open to learners yet.
+    expect(res.session.menus).toEqual(
+      MENU_WIRE_VALUES.filter((m) => m !== 'ngobrol'),
+    );
     // Only today's sign-ups, from 00.00 WIB.
     expect(count).toHaveBeenCalledWith({
       where: {

@@ -205,6 +205,8 @@ export class AdminTokensService {
           dto.roleplayDailyLimit === undefined
             ? ROLEPLAY_DAILY_LIMIT_DEFAULT
             : dto.roleplayDailyLimit,
+        // Omitted = the column's default.
+        ngobrolWeeklyLimit: dto.ngobrolWeeklyLimit,
         requireExam: dto.requireExam ?? false,
         timeZone: dto.timeZone ?? PILOT.defaultTimeZone,
       },
@@ -248,6 +250,9 @@ export class AdminTokensService {
         : {}),
       ...(dto.roleplayDailyLimit !== undefined
         ? { roleplayDailyLimit: dto.roleplayDailyLimit }
+        : {}),
+      ...(dto.ngobrolWeeklyLimit !== undefined
+        ? { ngobrolWeeklyLimit: dto.ngobrolWeeklyLimit }
         : {}),
       ...(dto.requireExam !== undefined
         ? { requireExam: dto.requireExam }
@@ -478,9 +483,10 @@ export class AdminTokensService {
       menus: Object.keys(MENU_WIRE) as CreateTokenDto['menus'],
       levels: Object.keys(LEVEL_WIRE) as CreateTokenDto['levels'],
       maxDevices: 5,
-      // The owner's own token: no daily cap on Tanya AI or Main peran.
+      // The owner's own token: no cap on Tanya AI, Main peran or Ngobrol Live.
       aiDailyLimit: null,
       roleplayDailyLimit: null,
+      ngobrolWeeklyLimit: null,
     });
   }
 
@@ -579,6 +585,7 @@ export class AdminTokensService {
       maxDevices: t.maxDevices,
       aiDailyLimit: t.aiDailyLimit,
       roleplayDailyLimit: t.roleplayDailyLimit,
+      ngobrolWeeklyLimit: t.ngobrolWeeklyLimit,
       requireExam: t.requireExam,
       timeZone: t.timeZone,
       activeDevices: t.activeDevices,
