@@ -1,4 +1,12 @@
-import { IsIn, IsInt, IsOptional, Min } from 'class-validator';
+import {
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import {
   LEVEL_WIRE_VALUES,
   type LevelWire,
@@ -41,6 +49,14 @@ export class ResumeNgobrolDto {
   lostSec?: number;
 }
 
+export class HelpNgobrolDto {
+  // What the AI just said, as the browser has it.
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(800)
+  text!: string;
+}
+
 export class TranscribeNgobrolDto {
   // '1' = the learner may still be speaking: quick rather than precise.
   @IsOptional()
@@ -55,6 +71,25 @@ export class NgobrolTextDto {
   final!: boolean;
 
   constructor(partial: Partial<NgobrolTextDto>) {
+    Object.assign(this, partial);
+  }
+}
+
+export interface Sentence {
+  en: string;
+  id: string;
+}
+
+// "Arti" and "Bantu aku": one answer for both.
+export class NgobrolHelpDto {
+  // All of what the AI said, in Indonesian.
+  meaning!: string;
+  // The question to answer.
+  question!: Sentence;
+  // Ways to begin an answer; "…" is for the learner to fill in.
+  starts!: Sentence[];
+
+  constructor(partial: Partial<NgobrolHelpDto>) {
     Object.assign(this, partial);
   }
 }
@@ -90,6 +125,16 @@ export class NgobrolTimeDto {
   remainingSec!: number;
 
   constructor(partial: Partial<NgobrolTimeDto>) {
+    Object.assign(this, partial);
+  }
+}
+
+export class NgobrolPauseDto extends NgobrolTimeDto {
+  // How many times this talk can still be picked up, this pause included.
+  resumesLeft!: number;
+
+  constructor(partial: Partial<NgobrolPauseDto>) {
+    super(partial);
     Object.assign(this, partial);
   }
 }

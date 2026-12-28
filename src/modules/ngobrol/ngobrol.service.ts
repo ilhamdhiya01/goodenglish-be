@@ -10,7 +10,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { Modality } from '@google/genai';
+import { Modality, ThinkingLevel } from '@google/genai';
 import { thisWeekStart } from '../../common/daily-content';
 import { assertLevelOpen } from '../../common/levels/effective-levels';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -27,7 +27,10 @@ import {
   type UploadedAudio,
 } from '../stt/stt.service';
 import {
+  HelpNgobrolDto,
+  NgobrolHelpDto,
   NgobrolPassDto,
+  NgobrolPauseDto,
   NgobrolTextDto,
   type NgobrolTopic,
   NgobrolTimeDto,
@@ -36,7 +39,12 @@ import {
   StartNgobrolDto,
   type WaitSeconds,
 } from './dto/ngobrol.dto';
-import { ngobrolInstruction } from './ngobrol.prompt';
+import {
+  HELP_SCHEMA,
+  helpInstruction,
+  ngobrolInstruction,
+  parseHelp,
+} from './ngobrol.prompt';
 
 export const NGOBROL_MODEL = 'gemini-4-live';
 const VOICE = 'Aoede';
@@ -52,6 +60,9 @@ export const PAUSE_MAX_MS = 10 * 60_000;
 // once can keep talking on the old pass; this cap and STARTS_FACTOR bound it.
 // Route the voice through our server if that is ever abused.
 export const MAX_CONNECTS = 6;
+// One more for every this many seconds talked: "Bantu aku" pauses too, and a
+// learner who needs it at every question must not run out.
+export const SEC_PER_CONNECT = 15;
 /** Time given back per talk when the connection dropped. The browser says how
  * long it was, so it is capped. */
 export const LOST_MAX_SEC = 60;
@@ -62,6 +73,12 @@ const GRACE_MS = 30_000;
 const PASS_TIMEOUT_MS = 10_000;
 /** Recordings per token per minute: one per short pause and one per turn. */
 export const TEXTS_PER_MIN = 40;
+// Not the model from Admin: these are many small questions, and they must not
+// use up what Tanya AI may ask in a day.
+export const HELP_MODEL = 'gemini-3.5-flash-lite';
+/** "Arti" and "Bantu aku" per token per minute. */
+export const HELPS_PER_MIN = 20;
+const HELP_TIMEOUT_MS = 6_000;
 /** The last words may still come in this long after the end. */
 const LAST_TEXT_MS = 60_000;
 
@@ -86,6 +103,9 @@ const elapsed = (s: Clock, now: Date): number =>
         : 0),
   );
 
+const resumesLeft = (connects: number, usedSec: number) =>
+  Math.max(0, MAX_CONNECTS + Math.floor(usedSec / SEC_PER_CONNECT) - connects);
+
 const time = (usedSec: number) =>
   new NgobrolTimeDto({ usedSec, remainingSec: MAX_SEC - usedSec });
 
@@ -96,6 +116,7 @@ const time = (usedSec: number) =>
 export class NgobrolService {
   private readonly logger = new Logger(NgobrolService.name);
   private readonly texts = new SttRateLimiter(TEXTS_PER_MIN);
+  private readonly helps = new SttRateLimiter(HELPS_PER_MIN);
 
   constructor(
     private readonly prisma: PrismaService,
@@ -284,13 +305,18 @@ export class NgobrolService {
     }
   }
 
-  async pause(access: AccessContext, id: string): Promise<NgobrolTimeDto> {
+  async pause(access: AccessContext, id: string): Promise<NgobrolPauseDto> {
     const s = await this.owned(access, id);
-    if (!s.connectedAt) return time(s.usedSec); // already paused or ended
+    const paused = (usedSec: number) =>
+      new NgobrolPauseDto({
+        ...time(usedSec),
+        resumesLeft: resumesLeft(s.connects, usedSec),
+      });
+    if (!s.connectedAt) return paused(s.usedSec); // already paused or ended
     const now = new Date();
     const usedSec = elapsed(s, now);
     await this.save(s, { usedSec, connectedAt: null, pausedAt: now });
-    return time(usedSec);
+    return paused(usedSec);
   }
 
   // Also used when the connection dropped, without a pause before it. The new
@@ -323,7 +349,7 @@ export class NgobrolService {
     ) {
       throw fail('ngobrol_pause_expired');
     }
-    if (s.connects >= MAX_CONNECTS) throw fail('ngobrol_resume_limit');
+    if (!resumesLeft(s.connects, usedSec)) throw fail('ngobrol_resume_limit');
     const remainingSec = MAX_SEC - usedSec;
     // The pass first: when Google fails, the talk is still as it was.
     const token = await this.pass(await this.apiKey(), {
@@ -354,6 +380,46 @@ export class NgobrolService {
     const usedSec = elapsed(s, now);
     await this.save(s, { usedSec, connectedAt: null, endedAt: now });
     return time(usedSec);
+  }
+
+  /** "Arti" and "Bantu aku": what the AI said, and how to begin an answer. */
+  async help(
+    access: AccessContext,
+    id: string,
+    dto: HelpNgobrolDto,
+  ): Promise<NgobrolHelpDto> {
+    const s = await this.owned(access, id);
+    if (s.endedAt) {
+      throw new ConflictException({ field: '', message: 'ngobrol_ended' });
+    }
+    if (!this.helps.take(access.tokenId)) {
+      throw new HttpException(
+        { field: '', message: 'ngobrol_help_rate_limited' },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    const apiKey = await this.apiKey();
+    try {
+      const { text } = await createGemini(apiKey).models.generateContent({
+        model: HELP_MODEL,
+        contents: [{ role: 'user', parts: [{ text: dto.text }] }],
+        config: {
+          systemInstruction: helpInstruction(s.level as LevelWire),
+          responseMimeType: 'application/json',
+          responseJsonSchema: HELP_SCHEMA,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+          temperature: 0.3,
+          maxOutputTokens: 1024,
+          abortSignal: AbortSignal.timeout(HELP_TIMEOUT_MS),
+        },
+      });
+      const help = parseHelp(text);
+      if (!help) throw new Error('unusable help answer');
+      return help;
+    } catch (err) {
+      this.logger.error(err instanceof Error ? err.message : err);
+      throw new BadGatewayException({ field: '', message: 'ai_failed' });
+    }
   }
 
   /** The learner's words, exactly as said. `draft`: they may go on talking. */

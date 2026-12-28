@@ -15,7 +15,10 @@ import { CurrentAccess } from '../../common/decorators/current-access.decorator'
 import { ResponseMessage } from '../../common/decorators/response-message.decorator';
 import type { AccessContext } from '../../common/types/access-context';
 import {
+  HelpNgobrolDto,
+  NgobrolHelpDto,
   NgobrolPassDto,
+  NgobrolPauseDto,
   NgobrolTextDto,
   NgobrolTimeDto,
   NgobrolUsageDto,
@@ -55,7 +58,7 @@ export class NgobrolController {
   pause(
     @CurrentAccess() access: AccessContext,
     @Param('id') id: string,
-  ): Promise<NgobrolTimeDto> {
+  ): Promise<NgobrolPauseDto> {
     return this.ngobrol.pause(access, id);
   }
 
@@ -68,6 +71,17 @@ export class NgobrolController {
     @Body() dto: ResumeNgobrolDto,
   ): Promise<NgobrolPassDto> {
     return this.ngobrol.resume(access, id, dto);
+  }
+
+  @Post('sessions/:id/help')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Ngobrol help created')
+  help(
+    @CurrentAccess() access: AccessContext,
+    @Param('id') id: string,
+    @Body() dto: HelpNgobrolDto,
+  ): Promise<NgobrolHelpDto> {
+    return this.ngobrol.help(access, id, dto);
   }
 
   // What the learner said, written down by our own Whisper: Google's text

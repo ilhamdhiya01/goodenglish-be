@@ -11,12 +11,15 @@ import type { AccessContext } from '../../common/types/access-context';
 import type { SttService, UploadedAudio } from '../stt/stt.service';
 import type { AiSettingsService } from '../ai/ai-settings.service';
 import {
+  HELP_MODEL,
+  HELPS_PER_MIN,
   LOST_MAX_SEC,
   MAX_CONNECTS,
   MAX_SEC,
   NGOBROL_MODEL,
   NgobrolService,
   PAUSE_MAX_MS,
+  SEC_PER_CONNECT,
   STARTS_FACTOR,
   TEXTS_PER_MIN,
 } from './ngobrol.service';
@@ -29,10 +32,13 @@ jest.mock('../ai/ai-settings.service', () => ({ AiSettingsService: class {} }));
 jest.mock('@nestjs/config', () => ({ ConfigService: class {} }));
 
 const createPass = jest.fn();
+const generateContent = jest.fn();
 jest.mock('@google/genai', () => ({
   Modality: { AUDIO: 'AUDIO' },
+  ThinkingLevel: { LOW: 'LOW', MINIMAL: 'MINIMAL' },
   GoogleGenAI: jest.fn().mockImplementation(() => ({
     authTokens: { create: createPass },
+    models: { generateContent },
   })),
 }));
 
@@ -289,6 +295,7 @@ describe('NgobrolService', () => {
       await expect(service.pause(access(), 's1')).resolves.toEqual({
         usedSec: 105,
         remainingSec: 195,
+        resumesLeft: MAX_CONNECTS - 1 + 7,
       });
       expect(db.updateMany).toHaveBeenCalledWith({
         where: {
@@ -312,7 +319,9 @@ describe('NgobrolService', () => {
     it('may be sent twice', async () => {
       const { service, db } = setup({ session: ended(80) });
       const answer = { usedSec: 80, remainingSec: 220 };
-      await expect(service.pause(access(), 's1')).resolves.toEqual(answer);
+      await expect(service.pause(access(), 's1')).resolves.toMatchObject(
+        answer,
+      );
       await expect(service.end(access(), 's1')).resolves.toEqual(answer);
       expect(db.updateMany).not.toHaveBeenCalled();
     });
@@ -366,12 +375,23 @@ describe('NgobrolService', () => {
       ['ngobrol_ended', { endedAt: NOW }],
       ['ngobrol_time_up', { usedSec: MAX_SEC }],
       ['ngobrol_pause_expired', { pausedAt: ago(PAUSE_MAX_MS / 1000 + 1) }],
-      ['ngobrol_resume_limit', { connects: MAX_CONNECTS }],
+      ['ngobrol_resume_limit', { usedSec: 0, connects: MAX_CONNECTS }],
     ])('answers %s', async (message, o) => {
       const { service } = setup({ session: paused(o) });
       const p = service.resume(access(), 's1', { wait: 2 });
       await expect(code(p)).resolves.toBe(message);
       expect(createPass).not.toHaveBeenCalled();
+    });
+
+    it('allows more resumes the longer the talk', async () => {
+      const at = (usedSec: number) =>
+        setup({
+          session: paused({ usedSec, connects: MAX_CONNECTS }),
+        }).service.resume(access(), 's1', { wait: 2 });
+      await expect(code(at(SEC_PER_CONNECT - 1))).resolves.toBe(
+        'ngobrol_resume_limit',
+      );
+      await expect(at(SEC_PER_CONNECT)).resolves.toMatchObject({ id: 's1' });
     });
 
     it('leaves the talk paused when Google gives no pass', async () => {
@@ -381,6 +401,63 @@ describe('NgobrolService', () => {
         service.resume(access(), 's1', { wait: 2 }),
       ).rejects.toBeInstanceOf(BadGatewayException);
       expect(db.updateMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('help', () => {
+    const HELP = {
+      meaning: ' Pagi sekali! Kamu sarapan apa? ',
+      question: { en: 'What do you eat?', id: 'Kamu makan apa?' },
+      starts: [
+        { en: 'I usually have ...', id: 'Saya biasanya makan ...' },
+        { en: "I don't eat ___, but …", id: 'Saya tidak makan …, tapi …' },
+        { en: 'extra', id: 'lebih' },
+      ],
+    };
+    const ask = (raw: unknown, session: object = row({ usedSec: 9 })) => {
+      const { service } = setup({ session });
+      generateContent.mockResolvedValue({
+        text: typeof raw === 'string' ? raw : JSON.stringify(raw),
+      });
+      return () => service.help(access(), 's1', { text: 'Early!' });
+    };
+
+    it('explains and gives two ways to begin, at the level of the talk', async () => {
+      const go = ask(HELP);
+      await expect(go()).resolves.toEqual({
+        meaning: 'Pagi sekali! Kamu sarapan apa?',
+        question: HELP.question,
+        starts: [
+          { en: 'I usually have …', id: 'Saya biasanya makan …' },
+          { en: "I don't eat …, but …", id: 'Saya tidak makan …, tapi …' },
+        ],
+      });
+      expect(generateContent.mock.calls[0]).toMatchObject([
+        {
+          model: HELP_MODEL,
+          contents: [{ parts: [{ text: 'Early!' }] }],
+          config: {
+            systemInstruction: expect.stringContaining('CEFR A2') as string,
+          },
+        },
+      ]);
+    });
+
+    it.each([
+      ['no JSON', 'sorry'],
+      ['null', 'null'],
+      ['no question', { ...HELP, question: { en: '', id: '' } }],
+      ['no starts', { ...HELP, starts: ['I …'] }],
+    ])('answers 502 on %s', async (_name, raw) => {
+      await expect(ask(raw)()).rejects.toBeInstanceOf(BadGatewayException);
+    });
+
+    it('stops at the limit per minute, and once the talk ended', async () => {
+      const go = ask(HELP);
+      for (let i = 0; i < HELPS_PER_MIN; i++) await go();
+      await expect(code(go())).resolves.toBe('ngobrol_help_rate_limited');
+      expect(generateContent).toHaveBeenCalledTimes(HELPS_PER_MIN);
+      await expect(code(ask(HELP, ended(80))())).resolves.toBe('ngobrol_ended');
     });
   });
 
