@@ -14,8 +14,12 @@ import re
 from dataclasses import dataclass
 from typing import Iterable, Protocol
 
+import numpy as np
+
 SAMPLE_RATE = 16000
 LANGUAGES = ("en", "id")
+# Ngobrol Live: the learner may switch to Indonesian halfway a talk.
+AUTO = "auto"
 
 # Shows Whisper the style we want: hesitant, ungrammatical, kept as said.
 INITIAL_PROMPTS = {
@@ -82,6 +86,17 @@ def sounds_not_english(top: str, top_prob: float, probs: dict) -> bool:
     itself is under 0.2. Deliberately loose so accented English still counts
     (on the sample clips English is ≥ 0.96, Indonesian sentences 0.00)."""
     return top != "en" and top_prob >= 0.5 and probs.get("en", 0.0) < 0.2
+
+
+# Whisper hears Indonesian as one of these.
+LIKE_INDONESIAN = ("id", "ms", "jw", "su")
+
+
+def pick_language(top: str, top_prob: float, probs: dict) -> str:
+    """English unless it is clearly Indonesian: short or accented English is
+    easily taken for some other language."""
+    foreign = top in LIKE_INDONESIAN and sounds_not_english(top, top_prob, probs)
+    return "id" if foreign else "en"
 
 
 # A hint is the phrase the learner is expected to say (Kosakata's "Tandai
@@ -177,6 +192,24 @@ def join_segments(segments: Iterable[Segment], language: str, s: Settings) -> st
     return "" if is_hallucination(text, language) else text
 
 
+class EncodeOnce:
+    """Encoding is nearly all of the work. Finding the language and writing
+    the same audio again in Indonesian reuse the last one.
+
+    shortcut: one transcription at a time (STT_CONCURRENCY=1); with more, the
+    language could be read from someone else's audio."""
+
+    def __init__(self, encode):
+        self.encode = encode
+        self.last = None
+
+    def __call__(self, features):
+        last = self.last
+        if last is None or not np.array_equal(last[0], features):
+            last = self.last = (features, self.encode(features))
+        return last[1]
+
+
 class Transcriber:
     """Loads the model once; transcribe() is blocking (run it in a thread)."""
 
@@ -191,6 +224,14 @@ class Transcriber:
             cpu_threads=s.cpu_threads,
             download_root=s.models_dir,
         )
+        self.model.encode = EncodeOnce(self.model.encode)
+
+    def heard(self) -> str:
+        """The language of the audio transcribed last."""
+        found = self.model.model.detect_language(self.model.encode.last[1])[0]
+        probs = {token[2:-2]: p for token, p in found}  # "<|en|>"
+        top = max(probs, key=probs.get)
+        return pick_language(top, probs[top], probs)
 
     def assert_english(self, audio) -> None:
         """Raises NotEnglish when the speech is clearly another language."""
@@ -210,6 +251,9 @@ class Transcriber:
 
     def transcribe(self, audio, language: str, hint: str = "") -> str:
         hint = hint.strip()[:HINT_MAX_CHARS]
+        if language == AUTO:
+            text = self.transcribe(audio, "en", hint)
+            return self.transcribe(audio, "id") if text and self.heard() == "id" else text
         if hint and language == "en":
             self.assert_english(audio)
         segments, _info = self.model.transcribe(
