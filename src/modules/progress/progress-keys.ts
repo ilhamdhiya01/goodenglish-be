@@ -23,6 +23,8 @@ export const PROGRESS_KEY_WIRE = {
   activity: ProgressKey.ACTIVITY,
   guide: ProgressKey.GUIDE,
   simulasi: ProgressKey.SIMULASI,
+  simulasi_ujian: ProgressKey.SIMULASI_UJIAN,
+  pengaturan: ProgressKey.PENGATURAN,
 } as const satisfies Record<string, ProgressKey>;
 
 export type ProgressKeyWire = keyof typeof PROGRESS_KEY_WIRE;

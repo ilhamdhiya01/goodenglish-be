@@ -86,6 +86,10 @@ enum ProgressKey {
   GUIDE
   // Added with "Simulasi": practice test results and the chosen goal per test.
   SIMULASI
+  // The practice test being taken now, so it can be continued on any device.
+  SIMULASI_UJIAN
+  // Settings that follow the learner: voice speed, microphone language, …
+  PENGATURAN
 }
 
 // An access token IS the learner's identity: there are no user accounts.

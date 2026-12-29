@@ -96,13 +96,13 @@ export const mistakeStats = (doc: unknown) => {
   };
 };
 
-// Last time the learner saved progress. Closing a guide tour is not
-// learning, so the GUIDE doc doesn't count.
+// Last time the learner saved progress. Closing a guide tour or changing a
+// setting is not learning, so those docs don't count.
 export const lastProgressAt = (
   docs: { key: string; updatedAt: Date }[],
 ): Date | null => {
   const times = docs
-    .filter((d) => d.key !== 'GUIDE')
+    .filter((d) => d.key !== 'GUIDE' && d.key !== 'PENGATURAN')
     .map((d) => d.updatedAt.getTime());
   return times.length ? new Date(Math.max(...times)) : null;
 };

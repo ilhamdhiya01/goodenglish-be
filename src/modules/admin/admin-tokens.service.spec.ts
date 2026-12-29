@@ -532,12 +532,13 @@ describe('AdminTokensService and "Coba gratis"', () => {
 });
 
 describe('lastProgressAt', () => {
-  it('ignores the guide doc: closing a tour is not learning', () => {
+  it('ignores the guide and settings docs: neither is learning', () => {
     const at = (iso: string) => new Date(iso);
     expect(
       lastProgressAt([
         { key: 'KNOWN', updatedAt: at('2026-11-20T08:00:00Z') },
         { key: 'GUIDE', updatedAt: at('2026-11-30T08:00:00Z') },
+        { key: 'PENGATURAN', updatedAt: at('2026-11-30T08:00:00Z') },
       ]),
     ).toEqual(at('2026-11-20T08:00:00Z'));
     expect(
