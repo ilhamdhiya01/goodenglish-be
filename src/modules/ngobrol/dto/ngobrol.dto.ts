@@ -102,7 +102,7 @@ export class TranscribeNgobrolDto {
 export class NgobrolTextDto {
   // Exactly what was said, mistakes included; '' = no speech in it.
   text!: string;
-  // false = from the quick model: ask again once the learner is done.
+  // false = from the quick Whisper model: ask again once the learner is done.
   final!: boolean;
 
   constructor(partial: Partial<NgobrolTextDto>) {

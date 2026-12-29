@@ -11,6 +11,7 @@ import type { AccessContext } from '../../common/types/access-context';
 import type { SttService, UploadedAudio } from '../stt/stt.service';
 import type { AiSettingsService } from '../ai/ai-settings.service';
 import {
+  HEAR_AGAIN_MS,
   HELP_MODEL,
   HELPS_PER_MIN,
   LOST_MAX_SEC,
@@ -665,8 +666,55 @@ describe('NgobrolService', () => {
 
   describe('transcribe', () => {
     const file = { buffer: Buffer.from('x'), size: 1 } as UploadedAudio;
+    // Gemini fails unless a test says otherwise: Whisper writes.
+    beforeEach(() => {
+      generateContent.mockReset();
+      generateContent.mockRejectedValue(new Error('503'));
+    });
 
-    it('uses the quick model for a draft and the precise one after', async () => {
+    it('is written by Gemini, which is not told the question', async () => {
+      const { service, stt } = setup({ session: row({ connectedAt: ago(9) }) });
+      generateContent.mockResolvedValueOnce({ text: '{"text":" I go. "}' });
+      await expect(
+        service.transcribe(access(), 's1', file, true),
+      ).resolves.toEqual({ text: 'I go.', final: true });
+      expect(generateContent.mock.calls[0]).toMatchObject([
+        {
+          model: HELP_MODEL,
+          contents: [
+            {
+              parts: [{ inlineData: { mimeType: 'audio/wav', data: 'eA==' } }],
+            },
+          ],
+        },
+      ]);
+      // Nobody spoke: empty, and Whisper is not asked for a guess.
+      generateContent.mockResolvedValueOnce({ text: '{"text":""}' });
+      await expect(
+        service.transcribe(access(), 's1', file, false),
+      ).resolves.toEqual({ text: '', final: true });
+      expect(stt.transcribe).not.toHaveBeenCalled();
+      // Two unusable answers.
+      generateContent.mockResolvedValueOnce({ text: 'not json' });
+      await expect(
+        service.transcribe(access(), 's1', file, false),
+      ).resolves.toMatchObject({ text: 'I go yesterday.' });
+    });
+
+    it('asks Gemini once more when it is slow, and takes the first answer', async () => {
+      const { service, stt } = setup({ session: row({ connectedAt: ago(9) }) });
+      generateContent.mockReturnValueOnce(new Promise(() => {}));
+      generateContent.mockResolvedValueOnce({ text: '{"text":"I go."}' });
+      const said = service.transcribe(access(), 's1', file, false);
+      await jest.advanceTimersByTimeAsync(HEAR_AGAIN_MS - 1);
+      expect(generateContent).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+      await expect(said).resolves.toEqual({ text: 'I go.', final: true });
+      expect(generateContent).toHaveBeenCalledTimes(2);
+      expect(stt.transcribe).not.toHaveBeenCalled();
+    });
+
+    it('without Gemini uses the quick model for a draft and the precise one after', async () => {
       const { service, stt } = setup({ session: row({ connectedAt: ago(9) }) });
       await expect(
         service.transcribe(access(), 's1', file, true),

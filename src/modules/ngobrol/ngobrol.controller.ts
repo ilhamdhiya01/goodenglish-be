@@ -97,8 +97,8 @@ export class NgobrolController {
     return this.ngobrol.help(access, id, dto);
   }
 
-  // What the learner said, written down by our own Whisper: Google's text
-  // leaves words out. Nothing of it is kept.
+  // What the learner said, written down by a small Gemini model (our own
+  // Whisper when that fails). The sound is not kept.
   @Post('sessions/:id/transcribe')
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('Ngobrol speech transcribed')

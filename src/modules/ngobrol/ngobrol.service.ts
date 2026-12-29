@@ -48,6 +48,8 @@ import {
   type WaitSeconds,
 } from './dto/ngobrol.dto';
 import {
+  HEAR_INSTRUCTION,
+  HEAR_SCHEMA,
   HELP_SCHEMA,
   helpInstruction,
   ngobrolInstruction,
@@ -88,6 +90,10 @@ export const HELP_MODEL = 'gemini-3.5-flash-lite';
 /** "Arti" and "Bantu aku" per token per minute. */
 export const HELPS_PER_MIN = 20;
 const HELP_TIMEOUT_MS = 6_000;
+/** One answer in three takes 5 to 8 seconds instead of 1 to 2, at random: after
+ * this long the same is asked once more, and the first answer counts. */
+export const HEAR_AGAIN_MS = 2_500;
+const HEAR_TIMEOUT_MS = 7_000;
 /** Retries included. */
 const NOTES_TIMEOUT_MS = 40_000;
 /** Talks shown in "Riwayat ngobrol". */
@@ -607,7 +613,75 @@ export class NgobrolService {
     }
   }
 
-  /** The learner's words, exactly as said. `draft`: they may go on talking. */
+  /** The learner's words, written by Gemini; null when it can't right now. It
+   * understands Indonesian accents and poor microphones far better than our
+   * own Whisper, which made up whole sentences from them. */
+  private async hear(file: UploadedAudio): Promise<string | null> {
+    const stop = new AbortController();
+    const timeout = setTimeout(() => stop.abort(), HEAR_TIMEOUT_MS);
+    const ask = () => this.askWords(file, stop.signal);
+    let wait: NodeJS.Timeout | undefined;
+    try {
+      const first = ask();
+      const second = new Promise<string>((ok, no) => {
+        const again = () => void ask().then(ok, no);
+        wait = setTimeout(again, HEAR_AGAIN_MS);
+        first.catch(() => {
+          clearTimeout(wait);
+          again();
+        });
+      });
+      return await Promise.any([first, second]);
+    } catch (err) {
+      const e: unknown = err instanceof AggregateError ? err.errors[0] : err;
+      this.logger.warn(`hear: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
+    } finally {
+      clearTimeout(timeout);
+      clearTimeout(wait);
+      stop.abort();
+    }
+  }
+
+  private async askWords(
+    file: UploadedAudio,
+    abortSignal: AbortSignal,
+  ): Promise<string> {
+    const { text } = await createGemini(
+      await this.apiKey(),
+      false,
+    ).models.generateContent({
+      model: HELP_MODEL,
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              inlineData: {
+                mimeType: 'audio/wav',
+                data: file.buffer.toString('base64'),
+              },
+            },
+          ],
+        },
+      ],
+      config: {
+        systemInstruction: HEAR_INSTRUCTION,
+        responseMimeType: 'application/json',
+        responseJsonSchema: HEAR_SCHEMA,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+        temperature: 0,
+        maxOutputTokens: 1024,
+        abortSignal,
+      },
+    });
+    const said = (JSON.parse(text ?? '') as { text?: unknown }).text;
+    if (typeof said !== 'string') throw new Error('unusable words');
+    return said.trim();
+  }
+
+  /** The learner's words, exactly as said. `draft`: they may go on talking.
+   * Whisper only steps in when Gemini fails. */
   async transcribe(
     access: AccessContext,
     id: string,
@@ -625,6 +699,8 @@ export class NgobrolService {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
+    const heard = await this.hear(file);
+    if (heard !== null) return new NgobrolTextDto({ text: heard, final: true });
     const final = !draft || !this.stt.hasFast;
     try {
       const { text } = await this.stt.transcribe(
