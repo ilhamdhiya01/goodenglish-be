@@ -99,6 +99,9 @@ export const TEXTS_PER_MIN = 40;
 // Not the model from Admin: these are many small questions, and they must not
 // use up what Tanya AI may ask in a day. Writes the notes too.
 export const HELP_MODEL = 'gemini-3.5-flash-lite';
+/** Writes the notes when the first one is busy, with a quota of its own. It
+ * found as many mistakes on the same talks (Dec 2026). */
+export const SPARE_MODEL = 'gemini-3.1-flash-lite';
 /** Writes a whole recording: turns with pauses in them, or the ones that gave
  * no live words. */
 export const HEAR_MODEL = 'gemini-transcribe-1';
@@ -579,23 +582,31 @@ export class NgobrolService {
     const lines = (s.transcript as unknown as NgobrolLineDto[]).map((l) =>
       l.role === 'user' ? { ...l, text: withoutStumbles(l.text) } : l,
     );
-    const { text } = await createGemini(
-      await this.apiKey(),
-    ).models.generateContent({
-      model: HELP_MODEL,
-      contents: [{ role: 'user', parts: [{ text: transcriptText(lines) }] }],
-      config: {
-        systemInstruction: notesInstruction(s.level as LevelWire),
-        responseMimeType: 'application/json',
-        responseJsonSchema: NOTES_SCHEMA,
-        // On LOW the same talk gave anything from 0 to 11 corrections.
-        thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
-        temperature: 0.2,
-        maxOutputTokens: NOTES_MAX_TOKENS,
-        abortSignal: AbortSignal.timeout(NOTES_TIMEOUT_MS),
-      },
+    const { models } = createGemini(await this.apiKey());
+    const abortSignal = AbortSignal.timeout(NOTES_TIMEOUT_MS);
+    const ask = async (model: string) => {
+      const { text } = await models.generateContent({
+        model,
+        contents: [{ role: 'user', parts: [{ text: transcriptText(lines) }] }],
+        config: {
+          systemInstruction: notesInstruction(s.level as LevelWire),
+          responseMimeType: 'application/json',
+          responseJsonSchema: NOTES_SCHEMA,
+          // On LOW the same talk gave anything from 0 to 11 corrections.
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+          temperature: 0.2,
+          maxOutputTokens: NOTES_MAX_TOKENS,
+          abortSignal,
+        },
+      });
+      return parseNotes(text, lines);
+    };
+    const notes = await ask(HELP_MODEL).catch((err: unknown) => {
+      this.logger.warn(
+        `notes: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return ask(SPARE_MODEL);
     });
-    const notes = parseNotes(text, lines);
     // Notes that are there already stay: their corrections may be in "Buku
     // kesalahanku", and `removed` counts on their ids.
     const { count } = await this.prisma.ngobrolSession.updateMany({

@@ -14,6 +14,7 @@ import {
   HEAR_AGAIN_MS,
   HEAR_MODEL,
   HELP_MODEL,
+  SPARE_MODEL,
   HELPS_PER_MIN,
   LOST_MAX_SEC,
   MAX_CONNECTS,
@@ -656,9 +657,23 @@ describe('NgobrolService', () => {
       expect(generateContent).toHaveBeenCalledTimes(1);
     });
 
+    it('asks another model when the first one is busy', async () => {
+      const { service } = setup({ session: over() });
+      generateContent
+        .mockRejectedValueOnce(new Error('503'))
+        .mockResolvedValue(answer());
+      const { notes } = await service.notes(access(), 's1');
+      expect(notes?.corrections).toHaveLength(2);
+      expect(generateContent).toHaveBeenLastCalledWith(
+        expect.objectContaining({ model: SPARE_MODEL }),
+      );
+    });
+
     it('answers null when the AI fails, and can be asked again', async () => {
       const { service } = setup({ session: over() });
-      generateContent.mockRejectedValueOnce(new Error('503'));
+      generateContent
+        .mockRejectedValueOnce(new Error('503'))
+        .mockRejectedValueOnce(new Error('503'));
       await expect(service.notes(access(), 's1')).resolves.toMatchObject({
         notes: null,
         transcript: talk,
