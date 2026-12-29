@@ -5,6 +5,7 @@ import numpy as np
 from core import (
     EncodeOnce,
     Settings,
+    Transcriber,
     is_hallucination,
     join_segments,
     keep_segment,
@@ -94,3 +95,24 @@ def test_the_same_audio_is_encoded_once():
     a = np.ones(3)
     assert encode(a) == 3 and encode(a.copy()) == 3 and len(calls) == 1
     assert encode(a * 2) == 6 and len(calls) == 2
+
+
+def auto(heard, **written):
+    """`auto` with what Whisper would write per language."""
+    t = Transcriber.__new__(Transcriber)
+    t.s = S
+    t.write = lambda audio, language, hint="": written[language]
+    t.heard = lambda: heard
+    return t.transcribe(None, "auto")
+
+
+def test_auto_drops_words_whisper_made_up():
+    # From muffled speech: out of the prompt, and unsure.
+    assert auto("en", en=[Seg(" She is my friend.", avg_logprob=-0.91)]) == ""
+    assert auto("en", en=[Seg(" I go to event yesterday.", avg_logprob=-0.1)]) == "I go to event yesterday."
+
+
+def test_auto_writes_indonesian_however_unsure_the_english_was():
+    en = [Seg(" This is my favorite food.", avg_logprob=-1.01)]
+    assert auto("id", en=en, id=[Seg(" Makanan favorit aku.", avg_logprob=-0.1)]) == "Makanan favorit aku."
+    assert auto("id", en=en, id=[Seg(" Terima kasih.", avg_logprob=-1.16)]) == ""

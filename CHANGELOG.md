@@ -27,6 +27,7 @@ Tanda yang dipakai: **BREAKING** (FE harus ikut berubah), `[endpoint]`, `[databa
 - `[database]` Kolom `transcript`, `turns`, `notes`, `removed`, dan `mistakesTaken` di `ngobrol_sessions`. Teks obrolan sekarang disimpan; suaranya tidak.
 - `[env]` `STT_FAST_URL` (opsional): mesin `stt` kedua dengan `STT_MODEL=base` untuk teks cepat di Ngobrol Live. Service-nya `stt-fast` di `docker-compose.yml`, menyala secara bawaan; isi kosong untuk mematikannya. File itu di VPS harus disalin ulang sebelum rilis. Mesin `stt` juga menerima `language=auto` (Inggris atau Indonesia), jadi image-nya harus ikut dirilis bersama BE.
 - `[database]` Menu `NGOBROL`, tabel `ngobrol_sessions`, dan kolom `ngobrolWeeklyLimit` di token akses (bawaan 3 obrolan per minggu, kosong = tanpa batas, bisa diatur admin). Menu ini belum diberikan ke token yang sudah ada maupun token coba gratis.
+- Ngobrol Live: ucapan yang tidak jelas tidak lagi ditulis sebagai kalimat karangan. Kalau mesinnya tidak yakin, teksnya dikosongkan.
 - `[database]` Progress key `simulasi_ujian`: ujian Simulasi yang sedang berjalan, supaya bisa dilanjutkan di perangkat lain.
 - `[database]` Progress key `pengaturan`: pengaturan yang mengikuti pelajar (kecepatan suara, bahasa mikrofon, pengaturan Ngobrol Live). Mengubahnya tidak dihitung sebagai belajar.
 

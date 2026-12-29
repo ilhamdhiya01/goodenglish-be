@@ -27,6 +27,16 @@ INITIAL_PROMPTS = {
     "id": "Eh, aku... ya, aku kerja di Jakarta, hmm, udah dua tahun.",
 }
 
+# Ngobrol Live: from muffled or noisy speech Whisper makes up a sentence out
+# of the prompt above ("I am meet my friend" to an answer about food), which
+# then lands in the learner's corrections. Words it is this unsure of are
+# dropped: a missing line is better than words nobody said. Measured on 36
+# machine-voice clips (Dec 2026): right sentences -0.55 or higher, made-up
+# ones -0.67 or lower, one at -0.50.
+# shortcut: not measured on real Indonesian accents; loosen it when their
+# correct sentences go missing.
+SURE_MIN = -0.65
+
 # What Whisper "hears" in silence or noise (from its subtitle training data).
 # Only dropped when it is the whole result: a learner may well say "thank
 # you", so short everyday phrases are deliberately NOT in this list.
@@ -192,6 +202,10 @@ def join_segments(segments: Iterable[Segment], language: str, s: Settings) -> st
     return "" if is_hallucination(text, language) else text
 
 
+def sure(segments: Iterable[Segment]) -> list[Segment]:
+    return [seg for seg in segments if seg.avg_logprob >= SURE_MIN]
+
+
 class EncodeOnce:
     """Encoding is nearly all of the work. Finding the language and writing
     the same audio again in Indonesian reuse the last one.
@@ -252,10 +266,17 @@ class Transcriber:
     def transcribe(self, audio, language: str, hint: str = "") -> str:
         hint = hint.strip()[:HINT_MAX_CHARS]
         if language == AUTO:
-            text = self.transcribe(audio, "en", hint)
-            return self.transcribe(audio, "id") if text and self.heard() == "id" else text
+            # Unsure words are dropped last: English written from Indonesian
+            # speech is always unsure.
+            segments = self.write(audio, "en")
+            if join_segments(segments, "en", self.s) and self.heard() == "id":
+                return join_segments(sure(self.write(audio, "id")), "id", self.s)
+            return join_segments(sure(segments), "en", self.s)
         if hint and language == "en":
             self.assert_english(audio)
+        return join_segments(self.write(audio, language, hint), language, self.s)
+
+    def write(self, audio, language: str, hint: str = "") -> list[Segment]:
         segments, _info = self.model.transcribe(
             audio,
             language=language,
@@ -274,4 +295,4 @@ class Transcriber:
             without_timestamps=True,
         )
         # `segments` is lazy: iterating it is what runs the model.
-        return join_segments(list(segments), language, self.s)
+        return list(segments)

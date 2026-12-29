@@ -118,7 +118,9 @@ and give the service `deploy.resources.reservations.devices` with
 
 `language=auto` (Ngobrol Live) writes English unless the speech is clearly
 Indonesian; forced to English, Whisper would translate it. Very short
-Indonesian ("Ya, boleh") is still taken for English.
+Indonesian ("Ya, boleh") is still taken for English. Words Whisper is unsure
+of (`core.SURE_MIN`) are dropped: from muffled speech it makes up a sentence
+out of its prompt.
 
 Transcription uses the forced `language`, `temperature=0`,
 `condition_on_previous_text=False`, `beam_size=5`, `vad_filter=True`, and an
