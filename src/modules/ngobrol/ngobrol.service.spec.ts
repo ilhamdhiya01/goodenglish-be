@@ -373,6 +373,18 @@ describe('NgobrolService', () => {
   });
 
   describe('resume', () => {
+    it('goes on with the talk instead of starting the topic again', async () => {
+      await setup({ session: row({ pausedAt: ago(5) }) }).service.resume(
+        access(),
+        's1',
+        { wait: 2 },
+      );
+      const { systemInstruction } =
+        passConfig(NGOBROL_MODEL).liveConnectConstraints.config;
+      expect(systemInstruction).toContain('has already begun');
+      expect(systemInstruction).not.toContain('Start with this topic');
+    });
+
     const paused = (o: object = {}) =>
       row({ usedSec: 100, pausedAt: ago(60), ...o });
 

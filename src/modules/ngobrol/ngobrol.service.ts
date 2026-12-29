@@ -228,6 +228,7 @@ export class NgobrolService {
       topic: NgobrolTopic;
       wait: WaitSeconds;
       remainingSec: number;
+      resumed?: boolean;
     },
   ): Promise<Pick<NgobrolPassDto, 'token' | 'words'>> {
     const words = this.pass(
@@ -251,7 +252,11 @@ export class NgobrolService {
     try {
       const token = await this.pass(apiKey, opts.remainingSec, NGOBROL_MODEL, {
         responseModalities: [Modality.AUDIO],
-        systemInstruction: ngobrolInstruction(opts.level, opts.topic),
+        systemInstruction: ngobrolInstruction(
+          opts.level,
+          opts.topic,
+          opts.resumed,
+        ),
         speechConfig: {
           languageCode: 'en-US',
           voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } },
@@ -457,6 +462,7 @@ export class NgobrolService {
       topic: s.topic as NgobrolTopic,
       wait: dto.wait,
       remainingSec,
+      resumed: true,
     });
     await this.save(s, {
       usedSec,
