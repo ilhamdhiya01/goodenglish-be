@@ -97,7 +97,7 @@ export class NgobrolController {
     return this.ngobrol.help(access, id, dto);
   }
 
-  // What the learner said, written down by a small Gemini model (our own
+  // What the learner said, written down from a recording by Gemini (our own
   // Whisper when that fails). The sound is not kept.
   @Post('sessions/:id/transcribe')
   @HttpCode(HttpStatus.OK)

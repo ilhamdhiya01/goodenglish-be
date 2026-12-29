@@ -148,6 +148,9 @@ export class NgobrolPassDto {
   // One use, and only for this model and these instructions.
   token!: string;
   model!: string;
+  // The same for a second WebSocket, which writes the learner's words while
+  // they speak. Null when Google gave none.
+  words!: { token: string; model: string } | null;
   remainingSec!: number;
 
   constructor(partial: Partial<NgobrolPassDto>) {

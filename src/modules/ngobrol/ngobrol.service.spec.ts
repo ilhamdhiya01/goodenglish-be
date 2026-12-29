@@ -12,6 +12,7 @@ import type { SttService, UploadedAudio } from '../stt/stt.service';
 import type { AiSettingsService } from '../ai/ai-settings.service';
 import {
   HEAR_AGAIN_MS,
+  HEAR_MODEL,
   HELP_MODEL,
   HELPS_PER_MIN,
   LOST_MAX_SEC,
@@ -23,6 +24,7 @@ import {
   SEC_PER_CONNECT,
   STARTS_FACTOR,
   TEXTS_PER_MIN,
+  WORDS_MODEL,
 } from './ngobrol.service';
 
 jest.mock('../../common/prisma/prisma.service', () => ({
@@ -38,7 +40,7 @@ jest.mock('@nestjs/config', () => ({ ConfigService: class {} }));
 const createPass = jest.fn();
 const generateContent = jest.fn();
 jest.mock('@google/genai', () => ({
-  Modality: { AUDIO: 'AUDIO' },
+  Modality: { AUDIO: 'AUDIO', TEXT: 'TEXT' },
   ThinkingLevel: { LOW: 'LOW', MINIMAL: 'MINIMAL' },
   GoogleGenAI: jest.fn().mockImplementation(() => ({
     authTokens: { create: createPass },
@@ -125,14 +127,17 @@ interface PassConfig {
     model: string;
     config: {
       systemInstruction: string;
+      inputAudioTranscription?: { languageCodes: string[] };
       realtimeInputConfig: {
         automaticActivityDetection: { silenceDurationMs: number };
       };
     };
   };
 }
-const passConfig = () =>
-  (createPass.mock.calls[0] as [{ config: PassConfig }])[0].config;
+const passConfig = (model = NGOBROL_MODEL) =>
+  (createPass.mock.calls as [{ config: PassConfig }][])
+    .map(([{ config }]) => config)
+    .find((c) => c.liveConnectConstraints.model === model)!;
 
 const code = async (p: Promise<unknown>) => {
   const err = await p.then(
@@ -146,7 +151,7 @@ describe('NgobrolService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers({ now: NOW });
-    createPass.mockResolvedValue({ name: 'auth_tokens/x' });
+    createPass.mockReset().mockResolvedValue({ name: 'auth_tokens/x' });
   });
   afterEach(() => jest.useRealTimers());
 
@@ -197,6 +202,7 @@ describe('NgobrolService', () => {
         id: 'new',
         token: 'auth_tokens/x',
         model: NGOBROL_MODEL,
+        words: { token: 'auth_tokens/x', model: WORDS_MODEL },
         remainingSec: MAX_SEC,
       });
       expect(db.create).toHaveBeenCalledWith({
@@ -218,6 +224,25 @@ describe('NgobrolService', () => {
       expect(
         live.realtimeInputConfig.automaticActivityDetection.silenceDurationMs,
       ).toBe(2000);
+      const words = passConfig(WORDS_MODEL);
+      expect(words.uses).toBe(1);
+      expect(
+        words.liveConnectConstraints.config.inputAudioTranscription,
+      ).toEqual({ languageCodes: ['en-US', 'id-ID'] });
+    });
+
+    it('goes on without the pass for the words', async () => {
+      const { service, db } = setup();
+      createPass.mockImplementation(({ config }: { config: PassConfig }) =>
+        config.liveConnectConstraints.model === WORDS_MODEL
+          ? Promise.reject(new Error('boom'))
+          : Promise.resolve({ name: 'auth_tokens/x' }),
+      );
+      await expect(service.start(access(), start)).resolves.toMatchObject({
+        token: 'auth_tokens/x',
+        words: null,
+      });
+      expect(db.delete).not.toHaveBeenCalled();
     });
 
     it('locks the token row before counting', async () => {
@@ -666,21 +691,27 @@ describe('NgobrolService', () => {
 
   describe('transcribe', () => {
     const file = { buffer: Buffer.from('x'), size: 1 } as UploadedAudio;
+    const heard = (...texts: string[]) => ({
+      candidates: [
+        { content: { parts: [...texts.map((text) => ({ text })), {}] } },
+      ],
+    });
     // Gemini fails unless a test says otherwise: Whisper writes.
     beforeEach(() => {
       generateContent.mockReset();
       generateContent.mockRejectedValue(new Error('503'));
     });
 
-    it('is written by Gemini, which is not told the question', async () => {
+    it('is written by Gemini', async () => {
       const { service, stt } = setup({ session: row({ connectedAt: ago(9) }) });
-      generateContent.mockResolvedValueOnce({ text: '{"text":" I go. "}' });
+      generateContent.mockResolvedValueOnce(heard(' Aku pergi. ', 'I go.'));
       await expect(
         service.transcribe(access(), 's1', file, true),
-      ).resolves.toEqual({ text: 'I go.', final: true });
+      ).resolves.toEqual({ text: 'Aku pergi. I go.', final: true });
       expect(generateContent.mock.calls[0]).toMatchObject([
         {
-          model: HELP_MODEL,
+          model: HEAR_MODEL,
+          config: { httpOptions: { apiVersion: 'v1alpha' } },
           contents: [
             {
               parts: [{ inlineData: { mimeType: 'audio/wav', data: 'eA==' } }],
@@ -689,13 +720,13 @@ describe('NgobrolService', () => {
         },
       ]);
       // Nobody spoke: empty, and Whisper is not asked for a guess.
-      generateContent.mockResolvedValueOnce({ text: '{"text":""}' });
+      generateContent.mockResolvedValueOnce(heard());
       await expect(
         service.transcribe(access(), 's1', file, false),
       ).resolves.toEqual({ text: '', final: true });
       expect(stt.transcribe).not.toHaveBeenCalled();
       // Two unusable answers.
-      generateContent.mockResolvedValueOnce({ text: 'not json' });
+      generateContent.mockResolvedValueOnce({ candidates: [] });
       await expect(
         service.transcribe(access(), 's1', file, false),
       ).resolves.toMatchObject({ text: 'I go yesterday.' });
@@ -704,7 +735,7 @@ describe('NgobrolService', () => {
     it('asks Gemini once more when it is slow, and takes the first answer', async () => {
       const { service, stt } = setup({ session: row({ connectedAt: ago(9) }) });
       generateContent.mockReturnValueOnce(new Promise(() => {}));
-      generateContent.mockResolvedValueOnce({ text: '{"text":"I go."}' });
+      generateContent.mockResolvedValueOnce(heard('I go.'));
       const said = service.transcribe(access(), 's1', file, false);
       await jest.advanceTimersByTimeAsync(HEAR_AGAIN_MS - 1);
       expect(generateContent).toHaveBeenCalledTimes(1);

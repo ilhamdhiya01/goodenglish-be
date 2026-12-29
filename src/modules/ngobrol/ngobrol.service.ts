@@ -10,7 +10,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { Modality, ThinkingLevel } from '@google/genai';
+import { type LiveConnectConfig, Modality, ThinkingLevel } from '@google/genai';
 import { thisWeekStart } from '../../common/daily-content';
 import { assertLevelOpen } from '../../common/levels/effective-levels';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -48,8 +48,6 @@ import {
   type WaitSeconds,
 } from './dto/ngobrol.dto';
 import {
-  HEAR_INSTRUCTION,
-  HEAR_SCHEMA,
   HELP_SCHEMA,
   helpInstruction,
   ngobrolInstruction,
@@ -58,6 +56,10 @@ import {
 import { NOTES_SCHEMA, notesInstruction, parseNotes } from './ngobrol.notes';
 
 export const NGOBROL_MODEL = 'gemini-4-live';
+/** Writes the learner's words while they speak, on a connection of its own. */
+export const WORDS_MODEL = 'gemini-transcribe-live-1';
+/** Without these it takes unclear words for Vietnamese or Korean. */
+const LANGUAGES = ['en-US', 'id-ID'];
 const VOICE = 'Aoede';
 /** Longest talk, pauses not included. */
 export const MAX_SEC = 5 * 60;
@@ -82,16 +84,21 @@ export const LOST_MAX_SEC = 60;
 const CONNECT_MS = 60_000;
 const GRACE_MS = 30_000;
 const PASS_TIMEOUT_MS = 10_000;
+/** The talk can do without this one, so it must not hold up the start. */
+const WORDS_PASS_TIMEOUT_MS = 4_000;
 /** Recordings per token per minute: one per short pause and one per turn. */
 export const TEXTS_PER_MIN = 40;
 // Not the model from Admin: these are many small questions, and they must not
 // use up what Tanya AI may ask in a day. Writes the notes too.
 export const HELP_MODEL = 'gemini-3.5-flash-lite';
+/** Writes a whole recording: turns with pauses in them, or the ones that gave
+ * no live words. */
+export const HEAR_MODEL = 'gemini-transcribe-1';
 /** "Arti" and "Bantu aku" per token per minute. */
 export const HELPS_PER_MIN = 20;
 const HELP_TIMEOUT_MS = 6_000;
-/** One answer in three takes 5 to 8 seconds instead of 1 to 2, at random: after
- * this long the same is asked once more, and the first answer counts. */
+/** An answer takes about a second. After this long the same is asked once more,
+ * and the first answer counts. */
 export const HEAR_AGAIN_MS = 2_500;
 const HEAR_TIMEOUT_MS = 7_000;
 /** Retries included. */
@@ -183,49 +190,79 @@ export class NgobrolService {
 
   private async pass(
     apiKey: string,
+    remainingSec: number,
+    model: string,
+    config: LiveConnectConfig,
+    needed = true,
+  ): Promise<string> {
+    const now = Date.now();
+    const { name } = await createGemini(apiKey, needed).authTokens.create({
+      config: {
+        uses: 1,
+        newSessionExpireTime: new Date(now + CONNECT_MS).toISOString(),
+        expireTime: new Date(
+          now + remainingSec * 1000 + GRACE_MS,
+        ).toISOString(),
+        httpOptions: {
+          apiVersion: 'v1alpha',
+          timeout: needed ? PASS_TIMEOUT_MS : WORDS_PASS_TIMEOUT_MS,
+        },
+        liveConnectConstraints: { model, config },
+      },
+    });
+    if (!name) throw new Error('Gemini returned no pass');
+    return name;
+  }
+
+  /** One pass for the talk and one for the learner's words. Without the second
+   * the browser sends recordings instead (`transcribe`). */
+  private async passes(
+    apiKey: string,
     opts: {
       level: LevelWire;
       topic: NgobrolTopic;
       wait: WaitSeconds;
       remainingSec: number;
     },
-  ): Promise<string> {
-    const now = Date.now();
+  ): Promise<Pick<NgobrolPassDto, 'token' | 'words'>> {
+    const words = this.pass(
+      apiKey,
+      opts.remainingSec,
+      WORDS_MODEL,
+      {
+        responseModalities: [Modality.TEXT],
+        inputAudioTranscription: { languageCodes: LANGUAGES },
+      },
+      false,
+    ).then(
+      (token) => ({ token, model: WORDS_MODEL }),
+      (err: unknown) => {
+        this.logger.warn(
+          `words: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        return null;
+      },
+    );
     try {
-      const { name } = await createGemini(apiKey).authTokens.create({
-        config: {
-          uses: 1,
-          newSessionExpireTime: new Date(now + CONNECT_MS).toISOString(),
-          expireTime: new Date(
-            now + opts.remainingSec * 1000 + GRACE_MS,
-          ).toISOString(),
-          httpOptions: { apiVersion: 'v1alpha', timeout: PASS_TIMEOUT_MS },
-          liveConnectConstraints: {
-            model: NGOBROL_MODEL,
-            config: {
-              responseModalities: [Modality.AUDIO],
-              systemInstruction: ngobrolInstruction(opts.level, opts.topic),
-              speechConfig: {
-                languageCode: 'en-US',
-                voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } },
-              },
-              inputAudioTranscription: {},
-              outputAudioTranscription: {},
-              realtimeInputConfig: {
-                automaticActivityDetection: {
-                  silenceDurationMs: opts.wait * 1000,
-                },
-              },
-              contextWindowCompression: {
-                triggerTokens: '6000',
-                slidingWindow: { targetTokens: '3000' },
-              },
-            },
+      const token = await this.pass(apiKey, opts.remainingSec, NGOBROL_MODEL, {
+        responseModalities: [Modality.AUDIO],
+        systemInstruction: ngobrolInstruction(opts.level, opts.topic),
+        speechConfig: {
+          languageCode: 'en-US',
+          voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } },
+        },
+        outputAudioTranscription: {},
+        realtimeInputConfig: {
+          automaticActivityDetection: {
+            silenceDurationMs: opts.wait * 1000,
           },
         },
+        contextWindowCompression: {
+          triggerTokens: '6000',
+          slidingWindow: { targetTokens: '3000' },
+        },
       });
-      if (!name) throw new Error('Gemini returned no pass');
-      return name;
+      return { token, words: await words };
     } catch (err) {
       this.logger.error(err instanceof Error ? err.message : err);
       throw new BadGatewayException({ field: '', message: 'ai_failed' });
@@ -301,10 +338,13 @@ export class NgobrolService {
     });
 
     try {
-      const token = await this.pass(apiKey, { ...dto, remainingSec: MAX_SEC });
+      const passes = await this.passes(apiKey, {
+        ...dto,
+        remainingSec: MAX_SEC,
+      });
       return new NgobrolPassDto({
         id,
-        token,
+        ...passes,
         model: NGOBROL_MODEL,
         remainingSec: MAX_SEC,
       });
@@ -407,7 +447,7 @@ export class NgobrolService {
     if (!resumesLeft(s.connects, usedSec)) throw fail('ngobrol_resume_limit');
     const remainingSec = MAX_SEC - usedSec;
     // The pass first: when Google fails, the talk is still as it was.
-    const token = await this.pass(await this.apiKey(), {
+    const passes = await this.passes(await this.apiKey(), {
       level: s.level as LevelWire,
       topic: s.topic as NgobrolTopic,
       wait: dto.wait,
@@ -422,7 +462,7 @@ export class NgobrolService {
     });
     return new NgobrolPassDto({
       id,
-      token,
+      ...passes,
       model: NGOBROL_MODEL,
       remainingSec,
     });
@@ -647,11 +687,11 @@ export class NgobrolService {
     file: UploadedAudio,
     abortSignal: AbortSignal,
   ): Promise<string> {
-    const { text } = await createGemini(
+    const { candidates } = await createGemini(
       await this.apiKey(),
       false,
     ).models.generateContent({
-      model: HELP_MODEL,
+      model: HEAR_MODEL,
       contents: [
         {
           role: 'user',
@@ -666,18 +706,18 @@ export class NgobrolService {
         },
       ],
       config: {
-        systemInstruction: HEAR_INSTRUCTION,
-        responseMimeType: 'application/json',
-        responseJsonSchema: HEAR_SCHEMA,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-        temperature: 0,
-        maxOutputTokens: 1024,
+        // v1beta refuses this setting (400).
+        audioTranscriptionConfig: { languageCodes: LANGUAGES },
+        httpOptions: { apiVersion: 'v1alpha' },
         abortSignal,
       },
     });
-    const said = (JSON.parse(text ?? '') as { text?: unknown }).text;
-    if (typeof said !== 'string') throw new Error('unusable words');
-    return said.trim();
+    if (!candidates?.length) throw new Error('unusable words');
+    // One part per language spoken; none when nobody spoke.
+    return (candidates[0].content?.parts ?? [])
+      .map((p) => p.text?.trim())
+      .filter(Boolean)
+      .join(' ');
   }
 
   /** The learner's words, exactly as said. `draft`: they may go on talking.
