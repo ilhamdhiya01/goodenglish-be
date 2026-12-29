@@ -99,8 +99,8 @@ export const TEXTS_PER_MIN = 40;
 // Not the model from Admin: these are many small questions, and they must not
 // use up what Tanya AI may ask in a day. Writes the notes too.
 export const HELP_MODEL = 'gemini-3.5-flash-lite';
-/** Writes the notes when the first one is busy, with a quota of its own. It
- * found as many mistakes on the same talks (Dec 2026). */
+/** Writes the notes when the first one is busy or silent, with a quota of its
+ * own. It found as many mistakes on the same talks (Dec 2026). */
 export const SPARE_MODEL = 'gemini-3.1-flash-lite';
 /** Writes a whole recording: turns with pauses in them, or the ones that gave
  * no live words. */
@@ -114,6 +114,8 @@ export const HEAR_AGAIN_MS = 2_500;
 const HEAR_TIMEOUT_MS = 7_000;
 /** Retries included. */
 const NOTES_TIMEOUT_MS = 40_000;
+/** Usually done within this time; both models sometimes hang. */
+export const NOTES_SLOW_MS = 20_000;
 // Thinking counts too, and a list cut off halfway is no notes at all.
 const NOTES_MAX_TOKENS = 16_384;
 /** Talks shown in "Riwayat ngobrol". */
@@ -585,28 +587,47 @@ export class NgobrolService {
     const { models } = createGemini(await this.apiKey());
     const abortSignal = AbortSignal.timeout(NOTES_TIMEOUT_MS);
     const ask = async (model: string) => {
-      const { text } = await models.generateContent({
-        model,
-        contents: [{ role: 'user', parts: [{ text: transcriptText(lines) }] }],
-        config: {
-          systemInstruction: notesInstruction(s.level as LevelWire),
-          responseMimeType: 'application/json',
-          responseJsonSchema: NOTES_SCHEMA,
-          // On LOW the same talk gave anything from 0 to 11 corrections.
-          thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
-          temperature: 0.2,
-          maxOutputTokens: NOTES_MAX_TOKENS,
-          abortSignal,
-        },
-      });
-      return parseNotes(text, lines);
+      try {
+        const { text } = await models.generateContent({
+          model,
+          contents: [
+            { role: 'user', parts: [{ text: transcriptText(lines) }] },
+          ],
+          config: {
+            systemInstruction: notesInstruction(s.level as LevelWire),
+            responseMimeType: 'application/json',
+            responseJsonSchema: NOTES_SCHEMA,
+            // On LOW the same talk gave anything from 0 to 11 corrections.
+            thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+            temperature: 0.2,
+            maxOutputTokens: NOTES_MAX_TOKENS,
+            abortSignal,
+          },
+        });
+        return parseNotes(text, lines);
+      } catch (err) {
+        this.logger.warn(
+          `notes ${model}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        throw err;
+      }
     };
-    const notes = await ask(HELP_MODEL).catch((err: unknown) => {
-      this.logger.warn(
-        `notes: ${err instanceof Error ? err.message : String(err)}`,
-      );
-      return ask(SPARE_MODEL);
+    let timer: NodeJS.Timeout | undefined;
+    const slow = new Promise<void>((done) => {
+      timer = setTimeout(done, NOTES_SLOW_MS);
     });
+    const first = ask(HELP_MODEL);
+    // Asked once: when the first one fails, or takes too long.
+    const spare = Promise.race([
+      slow,
+      first.then(
+        () => slow,
+        () => undefined,
+      ),
+    ]).then(() => ask(SPARE_MODEL));
+    const notes = await Promise.any([first, spare]).finally(() =>
+      clearTimeout(timer),
+    );
     // Notes that are there already stay: their corrections may be in "Buku
     // kesalahanku", and `removed` counts on their ids.
     const { count } = await this.prisma.ngobrolSession.updateMany({

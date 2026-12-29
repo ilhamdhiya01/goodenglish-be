@@ -14,6 +14,7 @@ import {
   HEAR_AGAIN_MS,
   HEAR_MODEL,
   HELP_MODEL,
+  NOTES_SLOW_MS,
   SPARE_MODEL,
   HELPS_PER_MIN,
   LOST_MAX_SEC,
@@ -667,6 +668,19 @@ describe('NgobrolService', () => {
       expect(generateContent).toHaveBeenLastCalledWith(
         expect.objectContaining({ model: SPARE_MODEL }),
       );
+    });
+
+    it('asks another model when the first one stays silent', async () => {
+      const { service } = setup({ session: over() });
+      generateContent
+        .mockReturnValueOnce(new Promise(() => {}))
+        .mockResolvedValue(answer());
+      const asked = service.notes(access(), 's1');
+      await jest.advanceTimersByTimeAsync(NOTES_SLOW_MS - 1);
+      expect(generateContent).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+      expect((await asked).notes?.corrections).toHaveLength(2);
+      expect(generateContent).toHaveBeenCalledTimes(2);
     });
 
     it('answers null when the AI fails, and can be asked again', async () => {
