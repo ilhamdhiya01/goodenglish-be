@@ -41,8 +41,9 @@ services:
     environment:
       # The speech-to-text service below, over the Compose network.
       STT_URL: ${STT_URL:-http://stt:8000}
-      # A second, quicker one for Ngobrol Live; empty = `stt` does both.
-      STT_FAST_URL: ${STT_FAST_URL:-}
+      # The quicker one for Ngobrol Live; STT_FAST_URL= (empty) in .env turns
+      # it off and `stt` does both.
+      STT_FAST_URL: ${STT_FAST_URL-http://stt-fast:8000}
       # The Kokoro voice service below, and where its audio is kept.
       TTS_URL: ${TTS_URL:-http://tts:8000}
       # TTS_ENGINE=supertonic in .env switches to the other voice service.
@@ -90,6 +91,27 @@ services:
         limits:
           cpus: '2'
           memory: 1536M
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  # The same service with a smaller model (~145 MB), for the learner's words in
+  # Ngobrol Live while they still speak; `stt` writes them again, carefully.
+  # On the VPS: 1.4 s for a sentence (`small` 3.3 s), 591 MB at most.
+  stt-fast:
+    image: ghcr.io/${GHCR_OWNER}/goodenglish-stt:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      STT_MODEL: base
+    volumes:
+      - stt_models:/models
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1G
     logging:
       driver: json-file
       options:

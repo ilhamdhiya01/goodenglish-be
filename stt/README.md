@@ -96,7 +96,8 @@ The VPS has no git checkout, only the copied `docker-compose.yml`:
 Backend side (`goodenglish-be/.env`): `STT_URL` (default in Compose
 `http://stt:8000`), `STT_RATE_PER_MIN` (recordings per token per minute,
 default 12), `STT_TIMEOUT_MS` (default 45000), `STT_FAST_URL` (a second
-container with `STT_MODEL=base` for the first text in Ngobrol Live; optional).
+container with `STT_MODEL=base` for the first text in Ngobrol Live; in Compose
+`http://stt-fast:8000`, empty turns it off).
 
 ### Changing the model
 
