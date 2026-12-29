@@ -78,7 +78,7 @@ export class TalkNgobrolDto {
 export class RemovedNgobrolDto {
   // Ids of every correction marked "Aku tidak bilang begitu".
   @IsArray()
-  @ArrayMaxSize(5)
+  @ArrayMaxSize(200)
   @IsInt({ each: true })
   @Min(0, { each: true })
   removed!: number[];
@@ -188,7 +188,10 @@ export interface NgobrolCorrection {
   explanation: string;
   category: MistakeCategory;
   rule?: CheatRuleId;
-  // How many times it happened in this talk.
+  // 'meaning': the mistake changes the meaning or is hard to understand.
+  // Notes from before 2026-12-29 don't have it.
+  importance?: 'meaning' | 'wrong' | 'small';
+  // How many times this sentence was said in this talk.
   times: number;
 }
 

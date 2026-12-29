@@ -524,9 +524,11 @@ describe('NgobrolService', () => {
       original: string,
       corrected: string,
       rule = 'none',
+      importance = 'wrong',
     ) => ({
       original,
       corrected,
+      importance,
       explanation_id: 'Tidak perlu “am”.',
       category: 'am-is-are',
       rule,
@@ -535,7 +537,7 @@ describe('NgobrolService', () => {
     const answer = (o: object = {}) => ({
       text: JSON.stringify({
         summary_id: 'Kamu menceritakan pagimu.',
-        corrections: [
+        sentences: [
           correction(
             'I am usually wake up at six.',
             'I usually wake up at six.',
@@ -585,7 +587,18 @@ describe('NgobrolService', () => {
                 explanation: 'Tidak perlu “am”.',
                 category: 'am-is-are',
                 rule: TWICE,
-                times: 2,
+                importance: 'wrong',
+                times: 1,
+              },
+              {
+                id: 1,
+                original: 'He is go to school by bus.',
+                corrected: 'He goes by bus.',
+                explanation: 'Tidak perlu “am”.',
+                category: 'am-is-are',
+                rule: TWICE,
+                importance: 'wrong',
+                times: 1,
               },
             ],
             natural: null,
@@ -631,7 +644,7 @@ describe('NgobrolService', () => {
       await settle();
       done(answer());
       const [a, b] = await Promise.all(both);
-      expect(a.notes?.corrections).toHaveLength(1);
+      expect(a.notes?.corrections).toHaveLength(2);
       expect(b.notes).toEqual(a.notes);
       expect(generateContent).toHaveBeenCalledTimes(1);
     });
@@ -655,6 +668,76 @@ describe('NgobrolService', () => {
       );
       const { notes } = await service.notes(access(), 's1');
       expect(notes?.summary).toMatch(/^Kamu/);
+    });
+
+    /** What is shown when the learner said `texts`. */
+    const shown = async (texts: string[], sentences: object[]) => {
+      const transcript = texts.map((text) => ({ role: 'user', text }));
+      const { service } = setup({ session: over({ transcript }) });
+      generateContent.mockResolvedValue(answer({ sentences }));
+      const { notes } = await service.notes(access(), 's1');
+      return notes?.corrections.map((c) => [c.original, c.times]);
+    };
+
+    it('shows every mistake, however many, also of the same rule', async () => {
+      const said = Array.from({ length: 12 }, (_, i) => `She like tea ${i}.`);
+      await expect(
+        shown(
+          said,
+          said.map((x) => correction(x, x.replace('like', 'likes'), TWICE)),
+        ),
+      ).resolves.toEqual(said.map((x) => [x, 1]));
+    });
+
+    it('puts the most important first and leaves out what is fine', async () => {
+      await expect(
+        shown(
+          ['I go to office. He like tea. I am boring. I got a cut. So so.'],
+          [
+            correction('I go to office.', 'I go to the office.', '', 'small'),
+            correction('He like tea.', 'He likes tea.', '', 'wrong'),
+            correction('I am boring.', 'I am bored.', '', 'meaning'),
+            correction('I got a cut.', 'I got a cat.', '', 'unclear'),
+            correction('So so.', 'Not bad.', '', 'ok'),
+          ],
+        ),
+      ).resolves.toEqual([
+        ['I am boring.', 1],
+        ['He like tea.', 1],
+        ['I go to office.', 1],
+      ]);
+    });
+
+    it('never corrects a stumble, and counts a sentence said twice once', async () => {
+      await expect(
+        shown(
+          [
+            'I rode I rode my my bike.',
+            'He like tea.',
+            'I like cola cold cola.',
+            'I want to go to home to sleep.',
+          ],
+          [
+            correction('I rode I rode my my bike.', 'I rode my bike.'),
+            correction('He like tea.', 'He likes tea.'),
+            correction('He like tea.', 'He likes tea.'),
+            correction('I like cola cold cola.', 'I like cold cola.'),
+            correction(
+              'I want to go to home to sleep.',
+              'I want to go home to sleep.',
+            ),
+          ],
+        ),
+      ).resolves.toEqual([
+        ['He like tea.', 2],
+        ['I want to go to home to sleep.', 1],
+      ]);
+      const { contents } = (
+        generateContent.mock.lastCall as [
+          { contents: { parts: { text: string }[] }[] },
+        ]
+      )[0];
+      expect(contents[0].parts[0].text).toContain('LEARNER: I rode my bike.');
     });
 
     const saved = {

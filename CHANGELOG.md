@@ -33,6 +33,7 @@ Tanda yang dipakai: **BREAKING** (FE harus ikut berubah), `[endpoint]`, `[databa
 
 ### Diubah
 
+- `[endpoint]` Catatan Ngobrol Live memuat semua kalimat yang salah, dari yang paling penting (dulu paling banyak 5, dan kesalahan sejenis digabung). Tiap koreksi memberi `importance` (`meaning`, `wrong`, atau `small`). Kata yang terulang, gaya santai, dan yang mungkin salah dengar tidak dikoreksi.
 - Ngobrol Live: setelah jeda atau putus, AI tidak lagi disuruh memulai dari topiknya, jadi obrolannya berlanjut.
 - Ngobrol Live: AI tidak lagi menjawab dalam bahasa Spanyol atau bahasa lain saat salah dengar. `[endpoint]` Izin `words` bisa dipakai untuk satu sambungan per giliran, dan `/ngobrol/sessions/:id/transcribe` memberi `sure` (teksnya ditulis Gemini, bukan Whisper).
 - Penilaian AI di Simulasi IELTS dan TOEFL iBT membutuhkan menu AI. Token tanpa menu itu ditolak, termasuk token lama.

@@ -53,7 +53,12 @@ import {
   ngobrolInstruction,
   parseHelp,
 } from './ngobrol.prompt';
-import { NOTES_SCHEMA, notesInstruction, parseNotes } from './ngobrol.notes';
+import {
+  NOTES_SCHEMA,
+  notesInstruction,
+  parseNotes,
+  withoutStumbles,
+} from './ngobrol.notes';
 
 export const NGOBROL_MODEL = 'gemini-4-live';
 /** Writes the learner's words while they speak, on a connection of its own. */
@@ -106,6 +111,8 @@ export const HEAR_AGAIN_MS = 2_500;
 const HEAR_TIMEOUT_MS = 7_000;
 /** Retries included. */
 const NOTES_TIMEOUT_MS = 40_000;
+// Thinking counts too, and a list cut off halfway is no notes at all.
+const NOTES_MAX_TOKENS = 16_384;
 /** Talks shown in "Riwayat ngobrol". */
 export const HISTORY_MAX = 50;
 /** The last words may still come in this long after the end. */
@@ -569,7 +576,9 @@ export class NgobrolService {
   private async makeNotes(
     s: Pick<NgobrolSession, 'id' | 'level' | 'transcript'>,
   ): Promise<NgobrolNotes | null> {
-    const lines = s.transcript as unknown as NgobrolLineDto[];
+    const lines = (s.transcript as unknown as NgobrolLineDto[]).map((l) =>
+      l.role === 'user' ? { ...l, text: withoutStumbles(l.text) } : l,
+    );
     const { text } = await createGemini(
       await this.apiKey(),
     ).models.generateContent({
@@ -581,7 +590,7 @@ export class NgobrolService {
         responseJsonSchema: NOTES_SCHEMA,
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         temperature: 0.2,
-        maxOutputTokens: 4096,
+        maxOutputTokens: NOTES_MAX_TOKENS,
         abortSignal: AbortSignal.timeout(NOTES_TIMEOUT_MS),
       },
     });
