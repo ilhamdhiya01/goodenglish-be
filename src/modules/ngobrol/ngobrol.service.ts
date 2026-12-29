@@ -84,6 +84,9 @@ export const LOST_MAX_SEC = 60;
 const CONNECT_MS = 60_000;
 const GRACE_MS = 30_000;
 const PASS_TIMEOUT_MS = 10_000;
+/** Every turn gets a connection of its own: on a shared one, words from earlier
+ * turns were written again. */
+const WORDS_CONNECTS = 60;
 /** The talk can do without this one, so it must not hold up the start. */
 const WORDS_PASS_TIMEOUT_MS = 4_000;
 /** Recordings per token per minute: one per short pause and one per turn. */
@@ -193,19 +196,21 @@ export class NgobrolService {
     remainingSec: number,
     model: string,
     config: LiveConnectConfig,
-    needed = true,
+    uses = 1,
   ): Promise<string> {
     const now = Date.now();
-    const { name } = await createGemini(apiKey, needed).authTokens.create({
+    const talk = uses === 1;
+    const end = new Date(now + remainingSec * 1000 + GRACE_MS).toISOString();
+    const { name } = await createGemini(apiKey, talk).authTokens.create({
       config: {
-        uses: 1,
-        newSessionExpireTime: new Date(now + CONNECT_MS).toISOString(),
-        expireTime: new Date(
-          now + remainingSec * 1000 + GRACE_MS,
-        ).toISOString(),
+        uses,
+        newSessionExpireTime: talk
+          ? new Date(now + CONNECT_MS).toISOString()
+          : end,
+        expireTime: end,
         httpOptions: {
           apiVersion: 'v1alpha',
-          timeout: needed ? PASS_TIMEOUT_MS : WORDS_PASS_TIMEOUT_MS,
+          timeout: talk ? PASS_TIMEOUT_MS : WORDS_PASS_TIMEOUT_MS,
         },
         liveConnectConstraints: { model, config },
       },
@@ -214,8 +219,8 @@ export class NgobrolService {
     return name;
   }
 
-  /** One pass for the talk and one for the learner's words. Without the second
-   * the browser sends recordings instead (`transcribe`). */
+  /** A one-use pass for the talk, and one for the learner's words. Without the
+   * second the browser sends recordings instead (`transcribe`). */
   private async passes(
     apiKey: string,
     opts: {
@@ -233,7 +238,7 @@ export class NgobrolService {
         responseModalities: [Modality.TEXT],
         inputAudioTranscription: { languageCodes: LANGUAGES },
       },
-      false,
+      WORDS_CONNECTS,
     ).then(
       (token) => ({ token, model: WORDS_MODEL }),
       (err: unknown) => {
@@ -740,7 +745,8 @@ export class NgobrolService {
       );
     }
     const heard = await this.hear(file);
-    if (heard !== null) return new NgobrolTextDto({ text: heard, final: true });
+    if (heard !== null)
+      return new NgobrolTextDto({ text: heard, final: true, sure: true });
     const final = !draft || !this.stt.hasFast;
     try {
       const { text } = await this.stt.transcribe(

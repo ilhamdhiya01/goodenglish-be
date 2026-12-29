@@ -104,6 +104,8 @@ export class NgobrolTextDto {
   text!: string;
   // false = from the quick Whisper model: ask again once the learner is done.
   final!: boolean;
+  // Written by Gemini. Whisper's words are not worth replacing the live ones.
+  sure = false;
 
   constructor(partial: Partial<NgobrolTextDto>) {
     Object.assign(this, partial);
@@ -148,8 +150,8 @@ export class NgobrolPassDto {
   // One use, and only for this model and these instructions.
   token!: string;
   model!: string;
-  // The same for a second WebSocket, which writes the learner's words while
-  // they speak. Null when Google gave none.
+  // For the WebSockets that write the learner's words while they speak, a new
+  // one each turn. Null when Google gave none.
   words!: { token: string; model: string } | null;
   remainingSec!: number;
 

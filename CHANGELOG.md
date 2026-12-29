@@ -33,6 +33,7 @@ Tanda yang dipakai: **BREAKING** (FE harus ikut berubah), `[endpoint]`, `[databa
 
 ### Diubah
 
+- Ngobrol Live: AI tidak lagi menjawab dalam bahasa Spanyol atau bahasa lain saat salah dengar. `[endpoint]` Izin `words` bisa dipakai untuk satu sambungan per giliran, dan `/ngobrol/sessions/:id/transcribe` memberi `sure` (teksnya ditulis Gemini, bukan Whisper).
 - Penilaian AI di Simulasi IELTS dan TOEFL iBT membutuhkan menu AI. Token tanpa menu itu ditolak, termasuk token lama.
 
 ## 2026-12-23

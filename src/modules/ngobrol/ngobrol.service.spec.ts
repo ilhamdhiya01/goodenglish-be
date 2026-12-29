@@ -122,6 +122,7 @@ const start = { topic: 'makanan', level: 'pre', wait: 2 } as const;
 
 interface PassConfig {
   uses: number;
+  newSessionExpireTime: string;
   expireTime: string;
   liveConnectConstraints: {
     model: string;
@@ -225,7 +226,9 @@ describe('NgobrolService', () => {
         live.realtimeInputConfig.automaticActivityDetection.silenceDurationMs,
       ).toBe(2000);
       const words = passConfig(WORDS_MODEL);
-      expect(words.uses).toBe(1);
+      // A connection per turn, any time during the talk.
+      expect(words.uses).toBeGreaterThan(30);
+      expect(words.newSessionExpireTime).toBe(words.expireTime);
       expect(
         words.liveConnectConstraints.config.inputAudioTranscription,
       ).toEqual({ languageCodes: ['en-US', 'id-ID'] });
@@ -707,7 +710,7 @@ describe('NgobrolService', () => {
       generateContent.mockResolvedValueOnce(heard(' Aku pergi. ', 'I go.'));
       await expect(
         service.transcribe(access(), 's1', file, true),
-      ).resolves.toEqual({ text: 'Aku pergi. I go.', final: true });
+      ).resolves.toEqual({ text: 'Aku pergi. I go.', final: true, sure: true });
       expect(generateContent.mock.calls[0]).toMatchObject([
         {
           model: HEAR_MODEL,
@@ -723,7 +726,7 @@ describe('NgobrolService', () => {
       generateContent.mockResolvedValueOnce(heard());
       await expect(
         service.transcribe(access(), 's1', file, false),
-      ).resolves.toEqual({ text: '', final: true });
+      ).resolves.toEqual({ text: '', final: true, sure: true });
       expect(stt.transcribe).not.toHaveBeenCalled();
       // Two unusable answers.
       generateContent.mockResolvedValueOnce({ candidates: [] });
@@ -740,7 +743,11 @@ describe('NgobrolService', () => {
       await jest.advanceTimersByTimeAsync(HEAR_AGAIN_MS - 1);
       expect(generateContent).toHaveBeenCalledTimes(1);
       await jest.advanceTimersByTimeAsync(1);
-      await expect(said).resolves.toEqual({ text: 'I go.', final: true });
+      await expect(said).resolves.toEqual({
+        text: 'I go.',
+        final: true,
+        sure: true,
+      });
       expect(generateContent).toHaveBeenCalledTimes(2);
       expect(stt.transcribe).not.toHaveBeenCalled();
     });
@@ -749,7 +756,11 @@ describe('NgobrolService', () => {
       const { service, stt } = setup({ session: row({ connectedAt: ago(9) }) });
       await expect(
         service.transcribe(access(), 's1', file, true),
-      ).resolves.toEqual({ text: 'I go yesterday.', final: false });
+      ).resolves.toEqual({
+        text: 'I go yesterday.',
+        final: false,
+        sure: false,
+      });
       expect(stt.transcribe).toHaveBeenLastCalledWith(
         file,
         'auto',
@@ -773,7 +784,7 @@ describe('NgobrolService', () => {
       );
       await expect(
         service.transcribe(access(), 's1', file, false),
-      ).resolves.toEqual({ text: '', final: true });
+      ).resolves.toEqual({ text: '', final: true, sure: false });
       stt.transcribe.mockRejectedValueOnce(
         new HttpException({ field: 'audio', message: 'stt_busy' }, 503),
       );
