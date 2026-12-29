@@ -588,7 +588,8 @@ export class NgobrolService {
         systemInstruction: notesInstruction(s.level as LevelWire),
         responseMimeType: 'application/json',
         responseJsonSchema: NOTES_SCHEMA,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        // On LOW the same talk gave anything from 0 to 11 corrections.
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
         temperature: 0.2,
         maxOutputTokens: NOTES_MAX_TOKENS,
         abortSignal: AbortSignal.timeout(NOTES_TIMEOUT_MS),

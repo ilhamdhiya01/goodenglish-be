@@ -1,6 +1,6 @@
 # Status goodenglish-be
 
-**Terakhir diperbarui:** 2026-12-29 · branch `main`
+**Terakhir diperbarui:** 2026-12-29 · branch `fix/ngobrol-koreksi-dan-giliran`
 
 ## Ringkasan
 
@@ -18,6 +18,7 @@ Backend NestJS + PostgreSQL untuk goodenglish.my.id, dengan service `stt` dan `t
 
 ## Sedang dikerjakan
 
+- **Koreksi Ngobrol Live yang tepat** (branch `fix/ngobrol-koreksi-dan-giliran`, FE juga, belum digabung, 29 Des): koreksi lama menyalahkan kalimat yang benar dan pernah menyarankan "is more better". Sekarang AI menulis tiap kesalahan sendiri (`sentences[].mistakes` di `ngobrol.notes.ts`), dengan `ThinkingLevel.MEDIUM`; dengan LOW obrolan yang sama memberi 0 sampai 11 koreksi. Bagian yang pendek diberi kata di sekitarnya (`around`). Diukur dengan 6 obrolan: tidak ada koreksi rusak atau kalimat benar yang disalahkan di versi akhirnya, dan sekitar dua pertiga kesalahan yang diharapkan ditemukan. Catatan jadi dalam 6 sampai 27 detik (dulu 7 sampai 16). Kelemahan: sebagian kesalahan masih terlewat, dan penjelasannya kadang memakai istilah tata bahasa. Bentuk jawaban API tidak berubah. Lulus: 533 unit test.
 - **Koreksi Ngobrol Live yang lengkap** (branch `feat/koreksi-lengkap`, FE juga, digabung ke `main` 29 Des): AI sekarang menilai tiap kalimat pelajar (`sentences` di `ngobrol.notes.ts`), bukan mencari beberapa kesalahan; dengan cara lama ia melewatkan kalimat yang panjang. Server menyaring dan mengurutkannya. Diuji dengan obrolan sungguhan dan satu obrolan buatan berisi 13 kalimat salah: ketemu 13 dari 13 di dua kali percobaan, dan kalimat yang benar tidak ikut dikoreksi. Kelemahan: kata yang salah dengar kadang masih ikut dikoreksi. Model dan jumlah permintaannya tidak berubah.
 - **Teks Ngobrol Live di HP** (digabung ke `main` dan tayang 29 Des, FE juga): izin `words` sekarang boleh dipakai 60 kali sampai obrolannya habis, karena tiap giliran memakai sambungan sendiri (di sambungan yang sama ucapan lama tertulis lagi). `/transcribe` memberi `sure` (`true` = ditulis Gemini). AI tidak lagi menjawab dalam bahasa selain Inggris dan Indonesia (`ngobrol.prompt.ts`): dicoba dengan rekaman bahasa Spanyol dan Prancis, aturan lama kadang menjawab dalam bahasa itu, aturan baru selalu Inggris. `/resume` memberi instruksi yang tidak memulai topiknya lagi (`resumed`). Kurang: dicoba di HP asli.
 - **Ujian Simulasi yang berjalan dan pengaturan ikut token** (sudah di `main` dan tayang, 29 Des): progress key `simulasi_ujian` dan `pengaturan` dengan migrasi `20261229110000_simulasi_ujian` dan `20261229120000_pengaturan`. File: `prisma/schema.prisma`, `src/modules/progress/progress-keys.ts`.

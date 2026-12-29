@@ -533,19 +533,26 @@ describe('NgobrolService', () => {
       category: 'am-is-are',
       rule,
     });
+    /** One sentence with these mistakes in it. */
+    const sentence = (...mistakes: object[]) => ({ text: '', mistakes });
     const TWICE = 'aturan-dasar/jangan-be-dobel';
     const answer = (o: object = {}) => ({
       text: JSON.stringify({
         summary_id: 'Kamu menceritakan pagimu.',
         sentences: [
-          correction(
-            'I am usually wake up at six.',
-            'I usually wake up at six.',
-            TWICE,
+          sentence(
+            correction(
+              'I am usually wake up at six.',
+              'I usually wake up at six.',
+              TWICE,
+            ),
           ),
-          correction('He is go to school by bus.', 'He goes by bus.', TWICE),
-          correction('I has a cat.', 'I have a cat.'), // never said
-          correction('i like tea', 'I like tea.'), // only capitals
+          sentence(
+            correction('He is go to school by bus.', 'He goes by bus.', TWICE),
+            correction('I has a cat.', 'I have a cat.'), // never said
+          ),
+          sentence(correction('i like tea', 'I like tea.')), // only capitals
+          sentence(), // fine
         ],
         natural: null,
         ...o,
@@ -671,10 +678,12 @@ describe('NgobrolService', () => {
     });
 
     /** What is shown when the learner said `texts`. */
-    const shown = async (texts: string[], sentences: object[]) => {
+    const shown = async (texts: string[], mistakes: object[]) => {
       const transcript = texts.map((text) => ({ role: 'user', text }));
       const { service } = setup({ session: over({ transcript }) });
-      generateContent.mockResolvedValue(answer({ sentences }));
+      generateContent.mockResolvedValue(
+        answer({ sentences: [sentence(...mistakes)] }),
+      );
       const { notes } = await service.notes(access(), 's1');
       return notes?.corrections.map((c) => [c.original, c.times]);
     };
@@ -738,6 +747,59 @@ describe('NgobrolService', () => {
         ]
       )[0];
       expect(contents[0].parts[0].text).toContain('LEARNER: I rode my bike.');
+    });
+
+    it('never leaves "more better" in a correction', async () => {
+      const { service } = setup({
+        session: over({
+          transcript: [{ role: 'user', text: 'I think my bike more better.' }],
+        }),
+      });
+      generateContent.mockResolvedValue(
+        answer({
+          sentences: [
+            sentence(
+              correction('my bike more better', 'my bike is more better'),
+            ),
+          ],
+          natural: {
+            original: 'I think my bike more better.',
+            natural: 'My bike has improved.',
+            explanation_id: 'Lebih umum.',
+          },
+        }),
+      );
+      const { notes } = await service.notes(access(), 's1');
+      expect(notes?.corrections[0].corrected).toBe('I think my bike is better');
+      expect(notes?.natural).toBeNull(); // there is a mistake in it
+    });
+
+    it('gives a short part the words next to it, but no other mistake', async () => {
+      const transcript = [
+        'Yeah, I want to improve my cooking skill. Every day I watch.',
+        'It is good because I make more better food and he go home.',
+        'If I will get a new job I move.',
+      ].map((text) => ({ role: 'user', text }));
+      const { service } = setup({ session: over({ transcript }) });
+      generateContent.mockResolvedValue(
+        answer({
+          sentences: [
+            sentence(correction('cooking skill', 'cooking skills')),
+            sentence(
+              correction('more better', 'better'),
+              correction('he go', 'He goes.'),
+            ),
+            sentence(correction('If I will get', 'If I get')),
+          ],
+        }),
+      );
+      const { notes } = await service.notes(access(), 's1');
+      expect(notes?.corrections.map((c) => [c.original, c.corrected])).toEqual([
+        ['to improve my cooking skill', 'to improve my cooking skills'],
+        ['I make more better food', 'I make better food'],
+        ['he go home.', 'He goes home.'],
+        ['If I will get a new', 'If I get a new'],
+      ]);
     });
 
     const saved = {
