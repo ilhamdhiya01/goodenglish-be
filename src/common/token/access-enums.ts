@@ -19,6 +19,7 @@ export const MENU_WIRE = {
   reading: Menu.READING,
   progress: Menu.PROGRESS,
   simulasi: Menu.SIMULASI,
+  ngobrol: Menu.NGOBROL,
 } as const satisfies Record<string, Menu>;
 
 export const LEVEL_WIRE = {

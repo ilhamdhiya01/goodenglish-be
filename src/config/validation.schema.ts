@@ -26,6 +26,8 @@ export const validationSchema = Joi.object({
   // Speech-to-text service for the Main peran mic (stt/ container), e.g.
   // http://stt:8000. Optional: without it only typing works.
   STT_URL: Joi.string().uri().allow('').default(''),
+  // A second one with STT_MODEL=base: the first text in Ngobrol Live.
+  STT_FAST_URL: Joi.string().uri().allow('').default(''),
   // An Ollama model that answers when Gemini fails, or alone without a
   // Gemini key, e.g. http://127.0.0.1:11434.
   OLLAMA_URL: Joi.string().uri().allow('').default(''),

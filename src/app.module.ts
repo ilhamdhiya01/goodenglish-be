@@ -6,6 +6,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
 import { LaporanModule } from './modules/laporan/laporan.module';
 import { ListeningModule } from './modules/listening/listening.module';
+import { NgobrolModule } from './modules/ngobrol/ngobrol.module';
 import { PengingatModule } from './modules/pengingat/pengingat.module';
 import { ReadingModule } from './modules/reading/reading.module';
 import { RencanaModule } from './modules/rencana/rencana.module';
@@ -29,6 +30,7 @@ import { VitalsModule } from './modules/vitals/vitals.module';
     ReadingModule,
     RencanaModule,
     LaporanModule,
+    NgobrolModule,
     PengingatModule,
     SimulasiModule,
     SttModule,

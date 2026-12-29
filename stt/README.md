@@ -95,7 +95,9 @@ The VPS has no git checkout, only the copied `docker-compose.yml`:
 
 Backend side (`goodenglish-be/.env`): `STT_URL` (default in Compose
 `http://stt:8000`), `STT_RATE_PER_MIN` (recordings per token per minute,
-default 12), `STT_TIMEOUT_MS` (default 45000).
+default 12), `STT_TIMEOUT_MS` (default 45000), `STT_FAST_URL` (a second
+container with `STT_MODEL=base` for the first text in Ngobrol Live; in Compose
+`http://stt-fast:8000`, empty turns it off).
 
 ### Changing the model
 
@@ -113,6 +115,10 @@ and give the service `deploy.resources.reservations.devices` with
 `capabilities: [gpu]`. Not needed for the current 2 vCPU / 4 GB VPS.
 
 ## Verbatim and anti-hallucination
+
+`language=auto` (Ngobrol Live) writes English unless the speech is clearly
+Indonesian; forced to English, Whisper would translate it. Very short
+Indonesian ("Ya, boleh") is still taken for English.
 
 Transcription uses the forced `language`, `temperature=0`,
 `condition_on_previous_text=False`, `beam_size=5`, `vad_filter=True`, and an

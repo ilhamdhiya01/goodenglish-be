@@ -112,6 +112,7 @@ export class TokenSessionGuard implements CanActivate {
       expiresAt: token.expiresAt,
       aiDailyLimit: token.aiDailyLimit,
       roleplayDailyLimit: token.roleplayDailyLimit,
+      ngobrolWeeklyLimit: token.ngobrolWeeklyLimit,
       requireExam: token.requireExam,
       timeZone: token.timeZone,
       googleEmail: token.googleEmail,

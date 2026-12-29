@@ -15,6 +15,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
 from core import (
+    AUTO,
     LANGUAGES,
     NO_SPEECH_MESSAGE,
     NOT_ENGLISH_MESSAGE,
@@ -90,8 +91,8 @@ def create_app(transcriber: Optional[object] = None, settings: Optional[Settings
         # The phrase the learner should say, when known (see core.transcribe).
         hint: str = Form(""),
     ):
-        if language not in LANGUAGES:
-            raise err(422, "bad_language", "Bahasa harus en atau id.")
+        if language not in (*LANGUAGES, AUTO):
+            raise err(422, "bad_language", "Bahasa harus en, id, atau auto.")
         t = state["t"]
         if t is None:
             raise err(503, "not_ready", "Model belum siap, coba lagi sebentar ya.")

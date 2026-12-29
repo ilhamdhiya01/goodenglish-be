@@ -39,6 +39,9 @@ enum Menu {
   PROGRESS
   // "Simulasi": full practice tests (TOEFL ITP, TOEIC, IELTS, TOEFL iBT).
   SIMULASI
+  // "Ngobrol Live": live voice chat with the AI. Not given to any learner by
+  // itself yet (see googleTrial in auth.service.ts).
+  NGOBROL
 }
 
 enum Level {
@@ -104,6 +107,8 @@ model AccessToken {
   aiDailyLimit       Int?      @default(30)
   // "Main peran" sessions per day. null = unlimited.
   roleplayDailyLimit Int?      @default(3)
+  // "Ngobrol Live" talks per calendar week (WIB). null = unlimited.
+  ngobrolWeeklyLimit Int?      @default(3)
   // The next level opens only after passing the end-of-level exam of the
   // level before it (enforced by the app, like all progress).
   requireExam        Boolean   @default(false)
@@ -131,6 +136,7 @@ model AccessToken {
   aiUsage          AiUsage[]
   aiConversations  AiConversation[]
   roleplaySessions RoleplaySession[]
+  ngobrolSessions  NgobrolSession[]
   activityReports  ActivityReport[]
 
   @@map("access_tokens")
@@ -294,6 +300,45 @@ model RoleplaySession {
   @@index([accessTokenId, day])
   @@index([accessTokenId, startedAt])
   @@map("roleplay_sessions")
+}
+
+// One "Ngobrol Live" talk. The voice goes straight from the browser to
+// Google, so the server only hands out short-lived passes and keeps the
+// clock: the weekly quota and the time left come from here, never from what
+// the browser reports.
+model NgobrolSession {
+  id            String      @id @default(cuid())
+  accessTokenId String
+  accessToken   AccessToken @relation(fields: [accessTokenId], references: [id], onDelete: Cascade)
+  // Asia/Jakarta calendar day the talk started on (quota bucket).
+  day           DateTime    @db.Date
+  topic         String      @db.VarChar(20)
+  level         String      @db.VarChar(10)
+  // Seconds talked before `connectedAt`.
+  usedSec       Int         @default(0)
+  // Set while a pass is running; null when paused or ended.
+  connectedAt   DateTime?
+  // Seconds given back after dropped connections.
+  lostSec       Int         @default(0)
+  // Passes given out for this talk (start, then one per resume).
+  connects      Int         @default(1)
+  pausedAt      DateTime?
+  endedAt       DateTime?
+  // What was said ({role, text}[]), sent by the browser at a pause and at the
+  // end. Never any sound.
+  transcript    Json?
+  // How many times the learner spoke in it.
+  turns         Int         @default(0)
+  // The AI's notes on it; null = not made yet.
+  notes         Json?
+  // Corrections the learner said they never said, by id.
+  removed       Int[]       @default([])
+  // The corrections were handed to "Buku kesalahanku" (once, on one device).
+  mistakesTaken Boolean     @default(false)
+  createdAt     DateTime    @default(now())
+
+  @@index([accessTokenId, day])
+  @@map("ngobrol_sessions")
 }
 
 enum ListeningStatus {

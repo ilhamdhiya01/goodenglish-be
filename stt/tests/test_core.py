@@ -1,6 +1,16 @@
 from dataclasses import dataclass
 
-from core import Settings, is_hallucination, join_segments, keep_segment, sounds_not_english
+import numpy as np
+
+from core import (
+    EncodeOnce,
+    Settings,
+    is_hallucination,
+    join_segments,
+    keep_segment,
+    pick_language,
+    sounds_not_english,
+)
 
 S = Settings()
 
@@ -68,3 +78,19 @@ def test_clearly_another_language_is_not_english():
     assert not sounds_not_english("en", 0.26, {"en": 0.26, "id": 0.01})
     assert not sounds_not_english("ms", 0.55, {"ms": 0.55, "en": 0.3})
     assert not sounds_not_english("id", 0.4, {"id": 0.4, "en": 0.1})
+
+
+def test_auto_is_english_unless_clearly_indonesian():
+    assert pick_language("id", 0.9, {"id": 0.9, "en": 0.05}) == "id"
+    assert pick_language("ms", 0.6, {"ms": 0.6, "id": 0.3, "en": 0.05}) == "id"
+    assert pick_language("id", 0.5, {"id": 0.5, "en": 0.4}) == "en"  # accented
+    assert pick_language("cy", 0.9, {"cy": 0.9, "en": 0.01}) == "en"
+    assert pick_language("en", 0.9, {"en": 0.9}) == "en"
+
+
+def test_the_same_audio_is_encoded_once():
+    calls = []
+    encode = EncodeOnce(lambda x: calls.append(1) or x.sum())
+    a = np.ones(3)
+    assert encode(a) == 3 and encode(a.copy()) == 3 and len(calls) == 1
+    assert encode(a * 2) == 6 and len(calls) == 2
