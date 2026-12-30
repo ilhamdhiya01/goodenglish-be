@@ -99,7 +99,9 @@ describe('AiService', () => {
 
   it('uses the saved key and model, with retries, reusing one client', async () => {
     const { service } = setup();
-    generateContentStream.mockResolvedValue(chunks('ok'));
+    generateContentStream.mockImplementation(() =>
+      Promise.resolve(chunks('ok')),
+    );
     await service.startChat(access(), ask());
     await service.startChat(access(), ask());
 
@@ -252,7 +254,8 @@ describe('chatInstruction', () => {
       for await (const t of stream) out.push(t);
 
       expect(out.join('')).toBe('dari Ollama');
-      expect(generateContentStream).toHaveBeenCalledTimes(1);
+      // The model from Admin, then the spare Gemini model.
+      expect(generateContentStream).toHaveBeenCalledTimes(2);
       expect(quota.consume).toHaveBeenCalledTimes(1);
       expect(quota.refund).not.toHaveBeenCalled();
       expect(conversations.saveQuestion).toHaveBeenCalledTimes(1);
