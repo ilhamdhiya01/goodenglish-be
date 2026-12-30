@@ -10,6 +10,7 @@ Tanda yang dipakai: **BREAKING** (FE harus ikut berubah), `[endpoint]`, `[databa
 
 ### Ditambahkan
 
+- `[endpoint]` `POST /stt/compare` (admin saja): kata mana dari dua kata yang terdengar di satu rekaman (`heard`, kosong kalau belum jelas). Rekamannya tidak disimpan. Mesin `stt` punya `POST /api/compare`, jadi image-nya harus ikut dirilis.
 - `[endpoint]` `POST /landing/events` (tanpa masuk) menambah satu ke hitungan harian landing page, dan `GET /admin/landing` memberi jumlah 7 hari terakhir dan 7 hari sebelumnya, bersama jumlah coba gratis yang dimulai.
 - `[database]` Tabel `landing_counts`: jumlah per hari dan jenis peristiwa, tanpa data pribadi.
 - Dokumentasi `CHANGELOG.md` dan `STATUS.md`, beserta aturan pembaruannya di `CLAUDE.md`. Keduanya dikecualikan dari aturan `*.md` di `.gitignore`.
