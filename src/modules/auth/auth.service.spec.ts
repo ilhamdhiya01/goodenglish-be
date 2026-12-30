@@ -354,7 +354,7 @@ describe('AuthService "Coba gratis"', () => {
       label: 'Rani Putri',
       aiDailyLimit: 5,
       roleplayDailyLimit: 1,
-      ngobrolWeeklyLimit: 1,
+      ngobrolDailyLimit: 1,
       googleSub: 'g-9',
       googleEmail: 'rani@example.com',
       trialGoogleSub: 'g-9',

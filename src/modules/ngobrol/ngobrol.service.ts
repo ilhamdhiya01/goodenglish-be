@@ -11,7 +11,6 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { type LiveConnectConfig, Modality, ThinkingLevel } from '@google/genai';
-import { thisWeekStart } from '../../common/daily-content';
 import { assertLevelOpen } from '../../common/levels/effective-levels';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { LevelWire } from '../../common/token/access-enums';
@@ -68,9 +67,9 @@ const LANGUAGES = ['en-US', 'id-ID'];
 const VOICE = 'Aoede';
 /** Longest talk, pauses not included. */
 export const MAX_SEC = 5 * 60;
-/** A talk uses the weekly quota once it lasted this long. */
+/** A talk uses the daily quota once it lasted this long. */
 export const QUOTA_SEC = 30;
-/** Starts per week allowed, as a multiple of the weekly quota. */
+/** Starts per day allowed, as a multiple of the daily quota. */
 export const STARTS_FACTOR = 3;
 /** A paused talk can be picked up again this long. */
 export const PAUSE_MAX_MS = 10 * 60_000;
@@ -164,9 +163,9 @@ const FINISHED = () => ({
   OR: [{ endedAt: { not: null } }, { pausedAt: { lt: pauseLimit() } }],
 });
 
-/** First day of the talks that count: this week, or the whole trial. */
+/** First day of the talks that count: today, or the whole trial. */
 const quotaFrom = (access: AccessContext, now: Date): Date =>
-  access.trial ? jakartaDay(access.trial.startedAt) : thisWeekStart(now);
+  jakartaDay(access.trial?.startedAt ?? now);
 
 const kept = (s: Pick<NgobrolSession, 'notes' | 'removed'>) =>
   s.notes
@@ -298,15 +297,15 @@ export class NgobrolService {
   async usage(access: AccessContext): Promise<NgobrolUsageDto> {
     assertNgobrol(access);
     const now = new Date();
-    const week = await this.prisma.ngobrolSession.findMany({
+    const talks = await this.prisma.ngobrolSession.findMany({
       where: {
         accessTokenId: access.tokenId,
         day: { gte: quotaFrom(access, now) },
       },
     });
     return new NgobrolUsageDto({
-      used: week.filter((s) => elapsed(s, now) >= QUOTA_SEC).length,
-      limit: access.ngobrolWeeklyLimit,
+      used: talks.filter((s) => elapsed(s, now) >= QUOTA_SEC).length,
+      limit: access.ngobrolDailyLimit,
       maxSec: MAX_SEC,
     });
   }
@@ -320,13 +319,13 @@ export class NgobrolService {
     assertNgobrol(access);
     await assertLevelOpen(this.prisma, access, dto.level);
     const apiKey = await this.apiKey(); // 503 before touching the quota
-    const limit = access.ngobrolWeeklyLimit;
+    const limit = access.ngobrolDailyLimit;
 
     const id = await this.prisma.$transaction(async (tx) => {
       // Two starts at once wait for each other, so both can't pass the check.
       await tx.$queryRaw`SELECT 1 FROM access_tokens WHERE id = ${access.tokenId} FOR UPDATE`;
       const now = new Date();
-      const week = await tx.ngobrolSession.findMany({
+      const talks = await tx.ngobrolSession.findMany({
         where: {
           accessTokenId: access.tokenId,
           day: { gte: quotaFrom(access, now) },
@@ -334,8 +333,8 @@ export class NgobrolService {
       });
       if (
         limit !== null &&
-        (week.filter((s) => elapsed(s, now) >= QUOTA_SEC).length >= limit ||
-          week.length >= limit * STARTS_FACTOR)
+        (talks.filter((s) => elapsed(s, now) >= QUOTA_SEC).length >= limit ||
+          talks.length >= limit * STARTS_FACTOR)
       ) {
         throw new HttpException(
           { field: '', message: 'ngobrol_quota_exceeded' },

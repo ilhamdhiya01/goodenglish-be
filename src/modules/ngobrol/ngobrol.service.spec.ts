@@ -60,7 +60,7 @@ const access = (o: object = {}) =>
     menus: ['NGOBROL'],
     levels: ['BEGINNER', 'PRE'],
     requireExam: false,
-    ngobrolWeeklyLimit: 3,
+    ngobrolDailyLimit: 3,
     ...o,
   }) as unknown as AccessContext;
 
@@ -86,11 +86,11 @@ const row = (o: object = {}) => ({
 const ended = (usedSec: number) => row({ usedSec, endedAt: ago(600) });
 
 const setup = (
-  o: { week?: object[]; open?: object[]; session?: object; key?: null } = {},
+  o: { talks?: object[]; open?: object[]; session?: object; key?: null } = {},
 ) => {
   const ngobrolSession = {
     findMany: jest.fn((q: { where: { day?: unknown } }) =>
-      Promise.resolve(q.where.day ? (o.week ?? []) : (o.open ?? [])),
+      Promise.resolve(q.where.day ? (o.talks ?? []) : (o.open ?? [])),
     ),
     findUnique: jest.fn().mockResolvedValue(o.session ?? null),
     create: jest.fn().mockResolvedValue({ id: 'new' }),
@@ -176,7 +176,7 @@ describe('NgobrolService', () => {
   describe('usage', () => {
     it('counts talks of 30 seconds or more, a running one included', async () => {
       const { service, db } = setup({
-        week: [
+        talks: [
           ended(30),
           ended(29),
           row({ connectedAt: ago(40) }),
@@ -188,21 +188,20 @@ describe('NgobrolService', () => {
         limit: 3,
         maxSec: 300,
       });
-      // 30 December 2026 is a Wednesday; the week began on Monday the 28th.
       expect(db.findMany).toHaveBeenCalledWith({
         where: {
           accessTokenId: 't1',
-          day: { gte: new Date('2026-12-28T00:00:00Z') },
+          day: { gte: new Date('2026-12-30T00:00:00Z') },
         },
       });
     });
   });
 
-  it('gives a trial its talks once, not again every Monday', async () => {
+  it('gives a trial its talks once, not again every day', async () => {
     // The trial began on Sunday the 27th; NOW is the Wednesday after.
     const trial = { startedAt: new Date('2026-12-27T05:00:00Z') };
-    const a = access({ trial, ngobrolWeeklyLimit: 1 });
-    const { service, db } = setup({ week: [ended(30)] });
+    const a = access({ trial, ngobrolDailyLimit: 1 });
+    const { service, db } = setup({ talks: [ended(30)] });
     await expect(service.usage(a)).resolves.toMatchObject({ used: 1 });
     await expect(code(service.start(a, start))).resolves.toBe(
       'ngobrol_quota_exceeded',
@@ -272,16 +271,16 @@ describe('NgobrolService', () => {
     });
 
     it.each([
-      ['the week is full', 3, [ended(300), ended(60), ended(30)]],
+      ['the day is full', 3, [ended(300), ended(60), ended(30)]],
       ['the limit is 0', 0, []],
       [
         'too many short starts',
         1,
         Array.from({ length: STARTS_FACTOR }, () => ended(5)),
       ],
-    ])('answers 429 when %s', async (_name, limit, week) => {
-      const { service, db } = setup({ week });
-      const p = service.start(access({ ngobrolWeeklyLimit: limit }), start);
+    ])('answers 429 when %s', async (_name, limit, talks) => {
+      const { service, db } = setup({ talks });
+      const p = service.start(access({ ngobrolDailyLimit: limit }), start);
       await expect(code(p)).resolves.toBe('ngobrol_quota_exceeded');
       expect(db.create).not.toHaveBeenCalled();
       expect(createPass).not.toHaveBeenCalled();
@@ -289,10 +288,10 @@ describe('NgobrolService', () => {
 
     it('never refuses an unlimited token', async () => {
       const { service } = setup({
-        week: Array.from({ length: 50 }, () => ended(300)),
+        talks: Array.from({ length: 50 }, () => ended(300)),
       });
       await expect(
-        service.start(access({ ngobrolWeeklyLimit: null }), start),
+        service.start(access({ ngobrolDailyLimit: null }), start),
       ).resolves.toMatchObject({ id: 'new' });
     });
 

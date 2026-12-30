@@ -34,6 +34,7 @@ Tanda yang dipakai: **BREAKING** (FE harus ikut berubah), `[endpoint]`, `[databa
 
 ### Diubah
 
+- **BREAKING** `[endpoint]` `[database]` Jatah Ngobrol Live dihitung per hari, bawaan 2 (dulu 3 per minggu). `ngobrolWeeklyLimit` di token admin menjadi `ngobrolDailyLimit`. Migrasinya menurunkan token yang angkanya di atas 2 menjadi 2.
 - Token coba gratis yang baru mendapat Ngobrol Live, 1 obrolan untuk seluruh masa coba. `GET /auth/trial` ikut menghitungnya di `talks`.
 - `[endpoint]` Catatan Ngobrol Live memuat semua kalimat yang salah, dari yang paling penting (dulu paling banyak 5, dan kesalahan sejenis digabung). Tiap koreksi memberi `importance` (`meaning`, `wrong`, atau `small`). Kata yang terulang, gaya santai, dan yang mungkin salah dengar tidak dikoreksi.
 - Catatan Ngobrol Live: koreksi berisi bagian kalimat yang salah (bukan seluruh kalimatnya), dan lebih jarang menyalahkan kalimat yang sudah benar. Menyusunnya bisa lebih lama (sampai sekitar 35 detik), dan jarang gagal lagi saat model Google sedang ramai.

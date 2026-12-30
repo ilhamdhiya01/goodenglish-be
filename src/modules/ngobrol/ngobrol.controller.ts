@@ -38,7 +38,7 @@ import { NgobrolService } from './ngobrol.service';
 
 // "Ngobrol Live": live voice chat with the AI. The voice goes straight from
 // the browser to Google; these endpoints hand out the passes and keep the
-// clock and the weekly quota.
+// clock and the daily quota.
 @Controller('ngobrol')
 @AccessAuth()
 export class NgobrolController {

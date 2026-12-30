@@ -132,7 +132,7 @@ export class NgobrolHelpDto {
 }
 
 export class NgobrolUsageDto {
-  // Talks this calendar week (Monday to Sunday WIB).
+  // Talks today (WIB), or in the whole trial.
   used!: number;
   // null = unlimited.
   limit!: number | null;

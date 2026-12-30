@@ -153,7 +153,7 @@ export class AuthService {
         levels: Object.values(Level),
         aiDailyLimit: COBA.tanya,
         roleplayDailyLimit: COBA.sesi,
-        ngobrolWeeklyLimit: COBA.ngobrol,
+        ngobrolDailyLimit: COBA.ngobrol,
         expiresAt: wibMidnight(now, COBA.hari),
         googleSub: id.sub,
         googleEmail: id.email,

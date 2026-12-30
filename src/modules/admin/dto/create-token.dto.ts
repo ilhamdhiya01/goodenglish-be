@@ -28,7 +28,7 @@ export const AI_DAILY_LIMIT_MAX = 10000;
 export const ROLEPLAY_DAILY_LIMIT_MAX = 100;
 export const ROLEPLAY_DAILY_LIMIT_DEFAULT = 3;
 // "Ngobrol Live" talks per week.
-export const NGOBROL_WEEKLY_LIMIT_MAX = 100;
+export const NGOBROL_DAILY_LIMIT_MAX = 100;
 
 export class CreateTokenDto {
   @IsString()
@@ -73,13 +73,13 @@ export class CreateTokenDto {
   @Max(ROLEPLAY_DAILY_LIMIT_MAX)
   roleplayDailyLimit?: number | null;
 
-  // "Ngobrol Live" talks per week. null = unlimited; omitted = 3.
+  // "Ngobrol Live" talks per day. null = unlimited; omitted = 2.
   @IsOptional()
   @ValidateIf((_o, value) => value !== null)
   @IsInt()
   @Min(0)
-  @Max(NGOBROL_WEEKLY_LIMIT_MAX)
-  ngobrolWeeklyLimit?: number | null;
+  @Max(NGOBROL_DAILY_LIMIT_MAX)
+  ngobrolDailyLimit?: number | null;
 
   // "Wajib lulus ujian untuk naik level"; omitted = off.
   @IsOptional()

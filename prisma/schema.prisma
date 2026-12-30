@@ -110,8 +110,8 @@ model AccessToken {
   aiDailyLimit       Int?      @default(30)
   // "Main peran" sessions per day. null = unlimited.
   roleplayDailyLimit Int?      @default(3)
-  // "Ngobrol Live" talks per calendar week (WIB). null = unlimited.
-  ngobrolWeeklyLimit Int?      @default(3)
+  // "Ngobrol Live" talks per day (WIB), or in the whole trial. null = unlimited.
+  ngobrolDailyLimit  Int?      @default(2) @map("ngobrolWeeklyLimit")
   // The next level opens only after passing the end-of-level exam of the
   // level before it (enforced by the app, like all progress).
   requireExam        Boolean   @default(false)

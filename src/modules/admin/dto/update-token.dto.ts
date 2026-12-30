@@ -23,7 +23,7 @@ import {
 } from '../../../common/token/access-enums';
 import {
   AI_DAILY_LIMIT_MAX,
-  NGOBROL_WEEKLY_LIMIT_MAX,
+  NGOBROL_DAILY_LIMIT_MAX,
   ROLEPLAY_DAILY_LIMIT_MAX,
 } from './create-token.dto';
 
@@ -83,8 +83,8 @@ export class UpdateTokenDto {
   @ValidateIf((_o, value) => value !== null)
   @IsInt()
   @Min(0)
-  @Max(NGOBROL_WEEKLY_LIMIT_MAX)
-  ngobrolWeeklyLimit?: number | null;
+  @Max(NGOBROL_DAILY_LIMIT_MAX)
+  ngobrolDailyLimit?: number | null;
 
   @IsOptional()
   @IsBoolean()

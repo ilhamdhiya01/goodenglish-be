@@ -19,8 +19,8 @@ export class TokenListItemDto {
   aiDailyLimit!: number | null;
   // "Main peran" sessions per day; null = unlimited.
   roleplayDailyLimit!: number | null;
-  // "Ngobrol Live" talks per week; null = unlimited.
-  ngobrolWeeklyLimit!: number | null;
+  // "Ngobrol Live" talks per day; null = unlimited.
+  ngobrolDailyLimit!: number | null;
   requireExam!: boolean;
   timeZone!: string;
   activeDevices!: number;
