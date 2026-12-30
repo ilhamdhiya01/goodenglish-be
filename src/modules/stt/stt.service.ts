@@ -28,6 +28,14 @@ export interface SttResult<L = SttLanguage> {
   durationSec: number;
 }
 
+/** What the stt service answers (stt/app.py), not trusted yet. */
+interface SttReply {
+  text?: unknown;
+  duration_sec?: unknown;
+  word?: unknown;
+  detail?: { code?: string };
+}
+
 /** What multer hands over for an uploaded file (memory storage). */
 export interface UploadedAudio {
   buffer: Buffer;
@@ -147,6 +155,48 @@ export class SttService {
     fast = false,
   ): Promise<SttResult<L>> {
     const url = (fast && this.fastUrl) || this.url;
+    const form = this.upload(url, file);
+    form.append('language', language);
+    if (hint?.trim()) form.append('hint', hint.trim());
+
+    const body = await this.send(`${url}/api/transcribe`, form);
+    if (typeof body.text !== 'string') throw fail(502, 'stt_failed');
+    return {
+      text: body.text,
+      language,
+      durationSec: Number(body.duration_sec) || 0,
+    };
+  }
+
+  /**
+   * "Ucapkan" in Pelafalan: which of two words the learner said, or "" when
+   * it is unclear. The stt service isn't told which one was asked for.
+   */
+  async compareWords(
+    access: AccessContext,
+    file: UploadedAudio | undefined,
+    words: string[],
+  ): Promise<string> {
+    if (!access.menus.includes(Menu.PRONUNCIATION)) {
+      throw new ForbiddenException({
+        field: '',
+        message: 'pronunciation_not_allowed',
+      });
+    }
+    if (!file) throw fail(HttpStatus.UNPROCESSABLE_ENTITY, 'stt_no_speech');
+    this.assertRate(access.tokenId);
+    const form = this.upload(this.url, file);
+    form.append('words', [...words].sort().join('|'));
+    const { word } = await this.send(`${this.url}/api/compare`, form);
+    if (word !== '' && !words.includes(word as string)) {
+      throw fail(502, 'stt_failed');
+    }
+    return word as string;
+  }
+
+  /** The recording as a form for the stt service, after the checks that
+   * don't need it. */
+  private upload(url: string, file: UploadedAudio): FormData {
     if (!url) {
       throw new ServiceUnavailableException({
         field: '',
@@ -164,12 +214,14 @@ export class SttService {
       }),
       file.originalname || 'answer',
     );
-    form.append('language', language);
-    if (hint?.trim()) form.append('hint', hint.trim());
+    return form;
+  }
 
+  /** Posts to the stt service; its error codes become this API's. */
+  private async send(url: string, form: FormData): Promise<SttReply> {
     let res: Response;
     try {
-      res = await fetch(`${url}/api/transcribe`, {
+      res = await fetch(url, {
         method: 'POST',
         body: form,
         signal: AbortSignal.timeout(this.timeoutMs),
@@ -189,12 +241,7 @@ export class SttService {
       });
     }
 
-    const body = (await res.json().catch(() => null)) as {
-      text?: unknown;
-      language?: unknown;
-      duration_sec?: unknown;
-      detail?: { code?: string };
-    } | null;
+    const body = (await res.json().catch(() => null)) as SttReply | null;
     if (!res.ok) {
       const code = STT_CODES[body?.detail?.code ?? ''] ?? 'stt_failed';
       this.logger.warn(`stt answered ${res.status} ${code}`);
@@ -203,13 +250,6 @@ export class SttService {
         code,
       );
     }
-    if (!body || typeof body.text !== 'string') {
-      throw fail(502, 'stt_failed');
-    }
-    return {
-      text: body.text,
-      language,
-      durationSec: Number(body.duration_sec) || 0,
-    };
+    return body ?? {};
   }
 }

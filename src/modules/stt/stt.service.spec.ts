@@ -164,6 +164,76 @@ describe('transcribeForReview', () => {
   });
 });
 
+describe('compareWords', () => {
+  const realFetch = global.fetch;
+  let fetchMock: jest.Mock;
+  beforeEach(() => {
+    fetchMock = jest.fn();
+    global.fetch = fetchMock;
+  });
+  afterEach(() => {
+    global.fetch = realFetch;
+  });
+  const access = (menus = ['PRONUNCIATION']) =>
+    ({ tokenId: 't1', menus }) as unknown as AccessContext;
+
+  it('says which word was heard, without telling which one was asked', async () => {
+    fetchMock.mockImplementation(() => reply(200, { word: 'ship' }));
+    const s = service();
+    expect(await s.compareWords(access(), file(), ['ship', 'sheep'])).toBe(
+      'ship',
+    );
+    expect(await s.compareWords(access(), file(), ['sheep', 'ship'])).toBe(
+      'ship',
+    );
+    const sent = (fetchMock.mock.calls as [string, RequestInit][]).map(
+      ([url, init]) => [url, (init.body as FormData).get('words')],
+    );
+    expect(sent).toEqual([
+      ['http://stt:8000/api/compare', 'sheep|ship'],
+      ['http://stt:8000/api/compare', 'sheep|ship'],
+    ]);
+  });
+
+  it('keeps unclear speech apart from silence', async () => {
+    fetchMock.mockReturnValueOnce(reply(200, { word: '' }));
+    fetchMock.mockReturnValueOnce(
+      reply(422, { detail: { code: 'no_speech' } }),
+    );
+    const s = service();
+    expect(await s.compareWords(access(), file(), ['ship', 'sheep'])).toBe('');
+    expect(
+      await code(s.compareWords(access(), file(), ['ship', 'sheep'])),
+    ).toEqual([422, 'stt_no_speech']);
+  });
+
+  it('refuses an answer that is neither word', async () => {
+    fetchMock.mockReturnValue(reply(200, { text: 'Ship.' }));
+    expect(
+      await code(service().compareWords(access(), file(), ['ship', 'sheep'])),
+    ).toEqual([502, 'stt_failed']);
+  });
+
+  it('needs the pronunciation menu and audio, then rate limits', async () => {
+    fetchMock.mockImplementation(() => reply(200, { word: 'ship' }));
+    const s = service();
+    const words = ['ship', 'sheep'];
+    expect(
+      await code(s.compareWords(access(['REVIEW']), file(), words)),
+    ).toEqual([403, 'pronunciation_not_allowed']);
+    expect(await code(s.compareWords(access(), undefined, words))).toEqual([
+      422,
+      'stt_no_speech',
+    ]);
+    await s.compareWords(access(), file(), words);
+    await s.compareWords(access(), file(), words);
+    expect(await code(s.compareWords(access(), file(), words))).toEqual([
+      429,
+      'stt_rate_limited',
+    ]);
+  });
+});
+
 describe('SttRateLimiter', () => {
   it('frees a slot once the window has passed', () => {
     const l = new SttRateLimiter(1, 60_000);
