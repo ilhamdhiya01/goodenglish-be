@@ -198,6 +198,19 @@ describe('NgobrolService', () => {
     });
   });
 
+  it('gives a trial its talks once, not again every Monday', async () => {
+    // The trial began on Sunday the 27th; NOW is the Wednesday after.
+    const trial = { startedAt: new Date('2026-12-27T05:00:00Z') };
+    const a = access({ trial, ngobrolWeeklyLimit: 1 });
+    const { service, db } = setup({ week: [ended(30)] });
+    await expect(service.usage(a)).resolves.toMatchObject({ used: 1 });
+    await expect(code(service.start(a, start))).resolves.toBe(
+      'ngobrol_quota_exceeded',
+    );
+    for (const [q] of db.findMany.mock.calls)
+      expect(q.where.day).toEqual({ gte: new Date('2026-12-27T00:00:00Z') });
+  });
+
   describe('start', () => {
     it('gives a one-use pass with the instructions locked in', async () => {
       const { service, db } = setup();
@@ -582,7 +595,7 @@ describe('NgobrolService', () => {
       );
       await settle();
       expect(db.updateMany).toHaveBeenLastCalledWith({
-        where: { id: 's1', notes: { equals: 'DbNull' } },
+        where: { id: 's1', turns: { gt: 0 }, notes: { equals: 'DbNull' } },
         data: {
           notes: {
             summary: 'Kamu menceritakan pagimu.',
@@ -864,6 +877,25 @@ describe('NgobrolService', () => {
       expect(list[0]).not.toHaveProperty('transcript');
     });
 
+    it('deletes what was said, but not the seconds that count', async () => {
+      const running = row({ usedSec: 20, connectedAt: ago(40), turns: 2 });
+      const { service, db } = setup({ session: running });
+      await service.forget(access(), 's1');
+      expect(db.update).toHaveBeenCalledWith({
+        where: { id: 's1' },
+        data: {
+          usedSec: 60,
+          endedAt: NOW,
+          connectedAt: null,
+          turns: 0,
+          transcript: 'DbNull',
+          notes: 'DbNull',
+          removed: [],
+        },
+      });
+      expect(db.delete).not.toHaveBeenCalled();
+    });
+
     it("keeps someone else's talk closed", async () => {
       const { service, db } = setup({ session: over({ notes: saved }) });
       const other = access({ tokenId: 't2' });
@@ -871,6 +903,7 @@ describe('NgobrolService', () => {
         service.notes(other, 's1'),
         service.mistakes(other, 's1'),
         service.remove(other, 's1', { removed: [0] }),
+        service.forget(other, 's1'),
       ]) {
         await expect(p).rejects.toBeInstanceOf(NotFoundException);
       }

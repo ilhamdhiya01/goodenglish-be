@@ -354,6 +354,7 @@ describe('AuthService "Coba gratis"', () => {
       label: 'Rani Putri',
       aiDailyLimit: 5,
       roleplayDailyLimit: 1,
+      ngobrolWeeklyLimit: 1,
       googleSub: 'g-9',
       googleEmail: 'rani@example.com',
       trialGoogleSub: 'g-9',
@@ -369,10 +370,7 @@ describe('AuthService "Coba gratis"', () => {
         keptUntil: new Date('2027-03-30T17:00:00Z'),
       },
     });
-    // Every menu but Ngobrol Live, which isn't open to learners yet.
-    expect(res.session.menus).toEqual(
-      MENU_WIRE_VALUES.filter((m) => m !== 'ngobrol'),
-    );
+    expect(res.session.menus).toEqual(MENU_WIRE_VALUES);
     // Only today's sign-ups, from 00.00 WIB.
     expect(count).toHaveBeenCalledWith({
       where: {
@@ -465,15 +463,17 @@ describe('AuthService "Coba gratis"', () => {
         ]),
       },
       roleplaySession: { count: jest.fn().mockResolvedValue(2) },
+      ngobrolSession: { count: jest.fn().mockResolvedValue(1) },
     });
     expect(await service.trialSummary('tok1')).toEqual({
       words: 3,
-      talks: 2,
+      talks: 3,
       corrections: 2,
     });
     Object.assign(prisma, {
       progressDoc: { findMany: jest.fn().mockResolvedValue([]) },
       roleplaySession: { count: jest.fn().mockResolvedValue(0) },
+      ngobrolSession: { count: jest.fn().mockResolvedValue(0) },
     });
     expect(await service.trialSummary('tok1')).toEqual({
       words: 0,

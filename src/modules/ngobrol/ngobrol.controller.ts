@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -53,6 +54,15 @@ export class NgobrolController {
   @ResponseMessage('Ngobrol history retrieved successfully')
   history(@CurrentAccess() access: AccessContext): Promise<NgobrolTalkDto[]> {
     return this.ngobrol.history(access);
+  }
+
+  @Delete('sessions/:id')
+  @ResponseMessage('Ngobrol session deleted')
+  forget(
+    @CurrentAccess() access: AccessContext,
+    @Param('id') id: string,
+  ): Promise<void> {
+    return this.ngobrol.forget(access, id);
   }
 
   @Post('sessions')

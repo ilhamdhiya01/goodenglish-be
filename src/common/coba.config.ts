@@ -10,6 +10,8 @@ export const COBA = {
   tanya: 5,
   /** Main peran sessions a day. */
   sesi: 1,
+  /** Ngobrol Live talks in the whole trial. */
+  ngobrol: 1,
   /** New trials a day, so a busy day can't run up the AI bill. */
   baruPerHari: 30,
   /** Days the progress is kept, at least, after the trial ends. */

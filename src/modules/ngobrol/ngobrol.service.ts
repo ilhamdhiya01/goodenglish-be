@@ -164,6 +164,10 @@ const FINISHED = () => ({
   OR: [{ endedAt: { not: null } }, { pausedAt: { lt: pauseLimit() } }],
 });
 
+/** First day of the talks that count: this week, or the whole trial. */
+const quotaFrom = (access: AccessContext, now: Date): Date =>
+  access.trial ? jakartaDay(access.trial.startedAt) : thisWeekStart(now);
+
 const kept = (s: Pick<NgobrolSession, 'notes' | 'removed'>) =>
   s.notes
     ? (s.notes as unknown as NgobrolNotes).corrections.filter(
@@ -297,7 +301,7 @@ export class NgobrolService {
     const week = await this.prisma.ngobrolSession.findMany({
       where: {
         accessTokenId: access.tokenId,
-        day: { gte: thisWeekStart(now) },
+        day: { gte: quotaFrom(access, now) },
       },
     });
     return new NgobrolUsageDto({
@@ -325,7 +329,7 @@ export class NgobrolService {
       const week = await tx.ngobrolSession.findMany({
         where: {
           accessTokenId: access.tokenId,
-          day: { gte: thisWeekStart(now) },
+          day: { gte: quotaFrom(access, now) },
         },
       });
       if (
@@ -539,6 +543,25 @@ export class NgobrolService {
     });
   }
 
+  // The row stays, without what was said: its seconds still count for the
+  // quota.
+  async forget(access: AccessContext, id: string): Promise<void> {
+    const s = await this.owned(access, id);
+    const now = new Date();
+    await this.prisma.ngobrolSession.update({
+      where: { id },
+      data: {
+        usedSec: elapsed(s, now),
+        endedAt: s.endedAt ?? now,
+        connectedAt: null,
+        turns: 0,
+        transcript: Prisma.DbNull,
+        notes: Prisma.DbNull,
+        removed: [],
+      },
+    });
+  }
+
   async notes(access: AccessContext, id: string): Promise<NgobrolNotesDto> {
     const s = await this.owned(access, id);
     const over = s.endedAt || (s.pausedAt && s.pausedAt < pauseLimit());
@@ -629,9 +652,10 @@ export class NgobrolService {
       clearTimeout(timer),
     );
     // Notes that are there already stay: their corrections may be in "Buku
-    // kesalahanku", and `removed` counts on their ids.
+    // kesalahanku", and `removed` counts on their ids. A talk deleted
+    // meanwhile (`forget`) gets none.
     const { count } = await this.prisma.ngobrolSession.updateMany({
-      where: { id: s.id, notes: { equals: Prisma.DbNull } },
+      where: { id: s.id, turns: { gt: 0 }, notes: { equals: Prisma.DbNull } },
       data: { notes: notes as unknown as Prisma.InputJsonObject },
     });
     if (count) return notes;

@@ -30,9 +30,11 @@ Tanda yang dipakai: **BREAKING** (FE harus ikut berubah), `[endpoint]`, `[databa
 - `[endpoint]` Ngobrol Live: ucapan pelajar ditulis Gemini selagi ia bicara. `POST /ngobrol/sessions` dan `/resume` memberi `words`, izin sekali pakai untuk sambungan kedua ke `gemini-transcribe-live-1` (`null` kalau gagal). `/transcribe` memakai `gemini-transcribe-1`; Whisper hanya cadangan, dan teks yang tidak diyakininya dikosongkan, bukan lagi kalimat karangan.
 - `[database]` Progress key `simulasi_ujian`: ujian Simulasi yang sedang berjalan, supaya bisa dilanjutkan di perangkat lain.
 - `[database]` Progress key `pengaturan`: pengaturan yang mengikuti pelajar (kecepatan suara, bahasa mikrofon, pengaturan Ngobrol Live). Mengubahnya tidak dihitung sebagai belajar.
+- `[endpoint]` `DELETE /ngobrol/sessions/:id`: pelajar menghapus teks dan catatan satu obrolan Ngobrol Live. Jatahnya tidak kembali.
 
 ### Diubah
 
+- Token coba gratis yang baru mendapat Ngobrol Live, 1 obrolan untuk seluruh masa coba. `GET /auth/trial` ikut menghitungnya di `talks`.
 - `[endpoint]` Catatan Ngobrol Live memuat semua kalimat yang salah, dari yang paling penting (dulu paling banyak 5, dan kesalahan sejenis digabung). Tiap koreksi memberi `importance` (`meaning`, `wrong`, atau `small`). Kata yang terulang, gaya santai, dan yang mungkin salah dengar tidak dikoreksi.
 - Catatan Ngobrol Live: koreksi berisi bagian kalimat yang salah (bukan seluruh kalimatnya), dan lebih jarang menyalahkan kalimat yang sudah benar. Menyusunnya bisa lebih lama (sampai sekitar 35 detik), dan jarang gagal lagi saat model Google sedang ramai.
 - Ngobrol Live: setelah jeda atau putus, AI tidak lagi disuruh memulai dari topiknya, jadi obrolannya berlanjut.

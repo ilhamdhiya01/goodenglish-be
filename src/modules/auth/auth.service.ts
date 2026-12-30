@@ -149,11 +149,11 @@ export class AuthService {
         label: (id.name?.trim() || id.email.split('@')[0]).slice(0, 100),
         tokenHash: hash,
         tokenPrefix: prefix,
-        // Ngobrol Live isn't open to learners yet.
-        menus: Object.values(Menu).filter((m) => m !== Menu.NGOBROL),
+        menus: Object.values(Menu),
         levels: Object.values(Level),
         aiDailyLimit: COBA.tanya,
         roleplayDailyLimit: COBA.sesi,
+        ngobrolWeeklyLimit: COBA.ngobrol,
         expiresAt: wibMidnight(now, COBA.hari),
         googleSub: id.sub,
         googleEmail: id.email,
@@ -168,7 +168,7 @@ export class AuthService {
 
   /** What the learner did during the trial, for its last screen. */
   async trialSummary(tokenId: string): Promise<TrialSummaryDto> {
-    const [docs, talks] = await Promise.all([
+    const [docs, roleplays, live] = await Promise.all([
       this.prisma.progressDoc.findMany({
         where: { accessTokenId: tokenId, key: { in: ['KNOWN', 'MISTAKES'] } },
         select: { key: true, data: true },
@@ -176,12 +176,15 @@ export class AuthService {
       this.prisma.roleplaySession.count({
         where: { accessTokenId: tokenId, userTurns: { gt: 0 } },
       }),
+      this.prisma.ngobrolSession.count({
+        where: { accessTokenId: tokenId, turns: { gt: 0 } },
+      }),
     ]);
     const doc = (key: string) => docs.find((d) => d.key === key)?.data;
     const { active, mastered } = mistakeStats(doc('MISTAKES'));
     return new TrialSummaryDto({
       words: Object.keys(doc('KNOWN') ?? {}).length,
-      talks,
+      talks: roleplays + live,
       corrections: active + mastered,
     });
   }

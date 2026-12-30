@@ -39,8 +39,7 @@ enum Menu {
   PROGRESS
   // "Simulasi": full practice tests (TOEFL ITP, TOEIC, IELTS, TOEFL iBT).
   SIMULASI
-  // "Ngobrol Live": live voice chat with the AI. Not given to any learner by
-  // itself yet (see googleTrial in auth.service.ts).
+  // "Ngobrol Live": live voice chat with the AI.
   NGOBROL
 }
 
