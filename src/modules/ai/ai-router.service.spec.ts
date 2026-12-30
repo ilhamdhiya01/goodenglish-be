@@ -5,7 +5,8 @@ import { AiRouterService } from './ai-router.service';
 jest.mock('@nestjs/config', () => ({ ConfigService: class {} }));
 jest.mock('./ai-settings.service', () => ({ AiSettingsService: class {} }));
 
-// Gemini and Ollama clients: what each was asked, and what it answers.
+// Gemini and Ollama clients: what each was asked, and what it answers. The
+// model from Admin ("gemini-x") and the spare share the Gemini client.
 const gemini = { generateContent: jest.fn(), generateContentStream: jest.fn() };
 const ollama = { generateContent: jest.fn(), generateContentStream: jest.fn() };
 jest.mock('@google/genai', () => ({
@@ -24,14 +25,20 @@ const OLLAMA: OllamaSettings = {
 };
 
 const setup = (
-  opts: { ollama?: OllamaSettings | null; key?: boolean } = {},
+  opts: {
+    ollama?: OllamaSettings | null;
+    key?: boolean;
+    model?: string;
+  } = {},
 ) => {
   const settings = {
     ollama: jest.fn(() => (opts.ollama === undefined ? OLLAMA : opts.ollama)),
     active: jest
       .fn()
       .mockResolvedValue(
-        opts.key === false ? null : { apiKey: 'key', model: 'gemini-x' },
+        opts.key === false
+          ? null
+          : { apiKey: 'key', model: opts.model ?? 'gemini-x' },
       ),
   };
   return new AiRouterService(settings as unknown as AiSettingsService);
@@ -62,6 +69,15 @@ const read = async (s: AsyncIterable<{ text?: string }>) => {
   for await (const c of s) out += c.text ?? '';
   return out;
 };
+/** Only the model from Admin does this; the spare answers. */
+const onlyMain =
+  (does: () => Promise<unknown>) =>
+  ({ model }: { model: string }) =>
+    model === 'gemini-x' ? does() : Promise.resolve({ text: 'from spare' });
+const onlyMainStream =
+  (does: () => Promise<unknown>) =>
+  ({ model }: { model: string }) =>
+    model === 'gemini-x' ? does() : Promise.resolve(texts('from ', 'spare'));
 const never = () => new Promise<never>(() => undefined);
 
 let log: jest.SpyInstance;
@@ -94,7 +110,37 @@ describe('AiRouterService: which model answers', () => {
   });
 
   it.each([429, 503])(
-    'Gemini answers %i: Ollama answers instead',
+    'the model from Admin answers %i: the spare Gemini model answers, not Ollama',
+    async (status) => {
+      const fails = () => Promise.reject(apiError(status));
+      gemini.generateContentStream.mockImplementation(onlyMainStream(fails));
+      gemini.generateContent.mockImplementation(onlyMain(fails));
+      expect(await read(await setup().stream(params))).toBe('from spare');
+      expect(await setup().generate(params, { timeoutMs: 45_000 })).toBe(
+        'from spare',
+      );
+      expect(modelOf(gemini.generateContentStream, 1)).toBe(
+        'gemini-3.5-flash-lite',
+      );
+      expect(ollama.generateContentStream).not.toHaveBeenCalled();
+      expect(ollama.generateContent).not.toHaveBeenCalled();
+    },
+  );
+
+  it('the spare is never the model from Admin itself', async () => {
+    gemini.generateContentStream.mockRejectedValue(apiError(429));
+    const router = setup({ model: 'gemini-3.5-flash-lite' });
+    await read(await router.stream(params));
+    expect(modelOf(gemini.generateContentStream, 0)).toBe(
+      'gemini-3.5-flash-lite',
+    );
+    expect(modelOf(gemini.generateContentStream, 1)).toBe(
+      'gemini-3.1-flash-lite',
+    );
+  });
+
+  it.each([429, 503])(
+    'both Gemini models answer %i: Ollama answers instead',
     async (status) => {
       gemini.generateContentStream.mockRejectedValue(apiError(status));
       const router = setup();
@@ -103,13 +149,27 @@ describe('AiRouterService: which model answers', () => {
     },
   );
 
+  it('without OLLAMA_URL the spare still answers', async () => {
+    const fails = () => Promise.reject(apiError(429));
+    gemini.generateContentStream.mockImplementation(onlyMainStream(fails));
+    gemini.generateContent.mockImplementation(onlyMain(fails));
+    const none = { ollama: null };
+    expect(await read(await setup(none).stream(params))).toBe('from spare');
+    expect(await setup(none).generate(params, { timeoutMs: 45_000 })).toBe(
+      'from spare',
+    );
+  });
+
   it('a failed Gemini is skipped for 60 s, then tried again; one log line per switch', async () => {
     gemini.generateContent.mockRejectedValueOnce(apiError(429));
     const router = setup();
     await router.generate(params, { timeoutMs: 45_000 });
     await router.generate(params, { timeoutMs: 45_000 });
-    expect(gemini.generateContent).toHaveBeenCalledTimes(1);
-    expect(ollama.generateContent).toHaveBeenCalledTimes(2);
+    expect([0, 1, 2].map((i) => modelOf(gemini.generateContent, i))).toEqual([
+      'gemini-x',
+      'gemini-3.5-flash-lite',
+      'gemini-3.5-flash-lite',
+    ]);
 
     await jest.advanceTimersByTimeAsync(61_000);
     expect(await router.generate(params, { timeoutMs: 45_000 })).toBe(
@@ -119,8 +179,8 @@ describe('AiRouterService: which model answers', () => {
       .map(([m]) => String(m))
       .filter((m) => m.includes('→'));
     expect(switches).toEqual([
-      expect.stringContaining('Ollama'),
-      expect.stringContaining('Gemini'),
+      'Jalur AI → Gemini cadangan',
+      'Jalur AI → Gemini',
     ]);
   });
 
@@ -143,7 +203,7 @@ describe('AiRouterService: which model answers', () => {
     );
   });
 
-  it('both fail: the error comes back, and Gemini is asked first next time', async () => {
+  it('all fail: the error comes back, and Gemini is asked first next time', async () => {
     gemini.generateContent.mockRejectedValue(apiError(503));
     ollama.generateContent.mockRejectedValue(new Error('ECONNREFUSED'));
     const router = setup();
@@ -188,15 +248,16 @@ describe('AiRouterService: which model answers', () => {
 
 describe('AiRouterService.stream (Tanya AI)', () => {
   it('Gemini fails after text: not repeated, and skipped next time', async () => {
-    gemini.generateContentStream.mockImplementation(() =>
-      Promise.resolve(textThenFail('half ')),
+    gemini.generateContentStream.mockImplementation(
+      onlyMainStream(() => Promise.resolve(textThenFail('half '))),
     );
     const router = setup();
     await expect(read(await router.stream(params))).rejects.toThrow(
       'connection reset',
     );
+    expect(gemini.generateContentStream).toHaveBeenCalledTimes(1);
     expect(ollama.generateContentStream).not.toHaveBeenCalled();
-    expect(await read(await router.stream(params))).toBe('from ollama');
+    expect(await read(await router.stream(params))).toBe('from spare');
   });
 
   it('first text later than OLLAMA_FIRST_TEXT_MS: Gemini is cancelled, Ollama answers', async () => {
@@ -206,6 +267,8 @@ describe('AiRouterService.stream (Tanya AI)', () => {
     await jest.advanceTimersByTimeAsync(25_000);
     expect(await read(await started)).toBe('from ollama');
     expect(signalOf(gemini.generateContentStream).aborted).toBe(true);
+    // Not the spare: the learner would wait as long again on Google.
+    expect(gemini.generateContentStream).toHaveBeenCalledTimes(1);
   });
 
   it('the learner leaving is not a reason to switch', async () => {
@@ -265,14 +328,28 @@ describe('AiRouterService.generate (JSON, Main peran)', () => {
     expect(await answer).toBe('from ollama');
   });
 
-  it('geminiOnly: never Ollama, even while Gemini is marked down', async () => {
-    gemini.generateContent.mockRejectedValueOnce(apiError(503));
+  it('the spare failing too leaves Ollama its share of the time', async () => {
+    gemini.generateContent.mockImplementation(({ model }) =>
+      model === 'gemini-x' ? Promise.reject(apiError(429)) : never(),
+    );
+    const router = setup({ ollama: { ...OLLAMA, timeShare: 0.25 } });
+    const answer = router.generate(params, { timeoutMs: 20_000 });
+    await jest.advanceTimersByTimeAsync(14_999);
+    expect(ollama.generateContent).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(await answer).toBe('from ollama');
+  });
+
+  it('geminiOnly: the spare may answer, never Ollama', async () => {
+    const long = { timeoutMs: 90_000, geminiOnly: true };
     const router = setup();
-    await router.generate(params, { timeoutMs: 30_000 }); // marks Gemini down
-    expect(
-      await router.generate(params, { timeoutMs: 90_000, geminiOnly: true }),
-    ).toBe('from gemini');
-    expect(ollama.generateContent).toHaveBeenCalledTimes(1);
+    gemini.generateContent.mockImplementation(
+      onlyMain(() => Promise.reject(apiError(429))),
+    );
+    expect(await router.generate(params, long)).toBe('from spare');
+    gemini.generateContent.mockRejectedValue(apiError(429));
+    await expect(router.generate(params, long)).rejects.toThrow('status 429');
+    expect(ollama.generateContent).not.toHaveBeenCalled();
   });
 
   it('geminiOnly without a Gemini key: 503 ai_unavailable', async () => {

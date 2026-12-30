@@ -8,8 +8,9 @@ import { AiSettingsService, type OllamaSettings } from './ai-settings.service';
 import { createGemini } from './gemini.client';
 import { createOllama } from './ollama.client';
 
-// Which model answers: Gemini (key and model from Admin › Tanya AI), and the
-// Ollama model (OLLAMA_URL, a Mac at home) only when Gemini fails. One place
+// Which model answers: Gemini (key and model from Admin › Tanya AI), then a
+// spare Gemini model on the same key, and the Ollama model (OLLAMA_URL, a Mac
+// at home) only when both fail. One place
 // for Tanya AI, the JSON features and Main peran. Failures are remembered in
 // memory: this backend runs as a single process.
 
@@ -19,10 +20,21 @@ export type AiParams = Omit<GenerateContentParameters, 'model'>;
 // After a failure, that model is skipped for this long, then tried again.
 const DOWN_FOR_MS = 60_000;
 
-type Via = 'gemini' | 'ollama';
+// The spare is the first of these that isn't the model from Admin. Free
+// questions per day are counted per model, so it still answers when the other
+// has none left (500 a day each, Dec 2026).
+const SPARE_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+// Less time than this is not worth another request.
+const MIN_LEFT_MS = 1_000;
+
+type Via = 'gemini' | 'spare' | 'ollama';
 type Route = { via: Via; client: GoogleGenAI; model: string };
 
-const NAME: Record<Via, string> = { gemini: 'Gemini', ollama: 'Ollama' };
+const NAME: Record<Via, string> = {
+  gemini: 'Gemini',
+  spare: 'Gemini cadangan',
+  ollama: 'Ollama',
+};
 
 const unavailable = () =>
   new ServiceUnavailableException({ field: '', message: 'ai_unavailable' });
@@ -38,17 +50,23 @@ const worthSwitching = (err: unknown) =>
   (err as { status?: number }).status !== 400 ||
   /API[ _]key not valid|API_KEY_INVALID/i.test(reason(err));
 
+class NoAnswerError extends Error {}
+
 // Rejects after `ms` and aborts `ctl`, so the request itself is cancelled.
+// Without `ms` it waits as long as it takes.
 const withTimeout = <T>(
   work: () => Promise<T>,
-  ms: number,
+  ms: number | undefined,
   ctl: AbortController,
 ): Promise<T> =>
   new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error(`no answer within ${ms} ms`));
-      ctl.abort();
-    }, ms);
+    const timer =
+      ms === undefined
+        ? undefined
+        : setTimeout(() => {
+            reject(new NoAnswerError(`no answer within ${ms} ms`));
+            ctl.abort();
+          }, ms);
     work()
       .then(resolve, reject)
       .finally(() => clearTimeout(timer));
@@ -83,26 +101,31 @@ export class AiRouterService {
   }
 
   /**
-   * Tanya AI. With two models, each gets firstTextMs to start answering; a
-   * failure before any text is asked again once on the other. Once text has
-   * flowed, a failure is not repeated (the learner would see it twice).
+   * Tanya AI. A failure before any text is asked again on the next model. With
+   * Ollama behind them, each gets firstTextMs to start answering; without it
+   * there is no limit. Once text has flowed, a failure is not repeated (the
+   * learner would see it twice).
    */
   async stream(
     params: AiParams,
     signal?: AbortSignal,
   ): Promise<AsyncGenerator<{ text?: string }>> {
     const routes = await this.routes();
-    const o = this.settings.ollama();
+    const firstTextMs = this.settings.ollama()?.firstTextMs;
     const ask = (r: Route, abortSignal?: AbortSignal) =>
       r.client.models.generateContentStream({
         ...params,
         model: r.model,
         config: { ...params.config, abortSignal },
       });
-    // One model only: no one to hand over to, so no limit (as before).
-    if (routes.length === 1 || !o) return ask(routes[0], signal);
+    // Ollama only: no one to hand over to, so no limit.
+    if (routes.length === 1) return ask(routes[0], signal);
 
-    for (const [i, route] of routes.entries()) {
+    let error: unknown;
+    let googleSlow = false;
+    for (const route of routes) {
+      // The learner has waited firstTextMs already: not again on Google.
+      if (googleSlow && route.via !== 'ollama') continue;
       const ctl = linked(signal);
       const start = Date.now();
       try {
@@ -113,23 +136,24 @@ export class AiRouterService {
             if (r.done) throw new Error('empty answer');
             return { it, r };
           },
-          o.firstTextMs,
+          firstTextMs,
           ctl,
         );
         this.switchTo(route.via);
         return this.rest(route.via, first, start, signal);
       } catch (err) {
         ctl.abort();
-        if (signal?.aborted) throw err;
-        if (!this.failed(route.via, err) || i === routes.length - 1) throw err;
+        if (signal?.aborted || !this.failed(route.via, err)) throw err;
+        error = err;
+        googleSlow ||= route.via !== 'ollama' && err instanceof NoAnswerError;
       }
     }
-    throw unavailable(); // not reached: the loop returns or throws
+    throw error;
   }
 
   /**
-   * JSON features and Main peran: one answer within `timeoutMs`. With two
-   * models, the first gets its share of it and the other what is left.
+   * JSON features and Main peran: one answer within `timeoutMs`, whoever gives
+   * it. Ollama's share of that time is kept free until its turn.
    * `geminiOnly`: long answers (materials, summaries) never go to Ollama.
    */
   async generate(
@@ -137,41 +161,31 @@ export class AiRouterService {
     opts: { timeoutMs: number; geminiOnly?: boolean },
   ): Promise<string | undefined> {
     const start = Date.now();
-    if (opts.geminiOnly) {
-      const gemini = await this.geminiRoute();
-      if (!gemini) throw unavailable();
-      return this.call(gemini, params, opts.timeoutMs);
-    }
-    const routes = await this.routes();
-    const o = this.settings.ollama();
-    if (routes.length === 1 || !o)
-      return this.call(routes[0], params, opts.timeoutMs);
+    const routes = (await this.routes()).filter(
+      (r) => !opts.geminiOnly || r.via !== 'ollama',
+    );
+    const o = routes.some((r) => r.via === 'ollama') && this.settings.ollama();
+    const kept = o ? Math.round(opts.timeoutMs * o.timeShare) : 0;
 
-    const [first, second] = routes;
-    try {
-      const text = await this.call(
-        first,
-        params,
-        Math.round(opts.timeoutMs * (1 - o.timeShare)),
-      );
-      this.switchTo(first.via);
-      return text;
-    } catch (err) {
-      if (!this.failed(first.via, err)) throw err;
-      const text = await this.call(
-        second,
-        params,
-        opts.timeoutMs - (Date.now() - start),
-      ).catch((e: unknown) => {
-        this.failed(second.via, e);
-        throw e;
-      });
-      this.logger.log(
-        `${NAME[second.via]} menjawab (JSON): total ${Date.now() - start} ms`,
-      );
-      this.switchTo(second.via);
-      return text;
+    let error: unknown = unavailable();
+    for (const [i, route] of routes.entries()) {
+      const left = opts.timeoutMs - (Date.now() - start);
+      const ms = i === routes.length - 1 ? left : left - kept;
+      if (ms < MIN_LEFT_MS) continue;
+      try {
+        const text = await this.call(route, params, ms);
+        if (i > 0)
+          this.logger.log(
+            `${NAME[route.via]} menjawab (JSON): total ${Date.now() - start} ms`,
+          );
+        this.switchTo(route.via);
+        return text;
+      } catch (err) {
+        if (!this.failed(route.via, err)) throw err;
+        error = err;
+      }
     }
+    throw error;
   }
 
   // The rest of a streamed answer; a failure here marks the model down.
@@ -220,19 +234,17 @@ export class AiRouterService {
     return res.text;
   }
 
-  // The models to ask, in order: Gemini first, unless it failed within the
-  // last DOWN_FOR_MS and Ollama didn't.
+  // The models to ask, in order; those that failed within the last DOWN_FOR_MS
+  // go last.
   private async routes(): Promise<Route[]> {
     const o = this.settings.ollama();
-    const gemini = await this.geminiRoute();
-    const routes = [gemini, o && this.ollamaRoute(o)].filter(
-      (r): r is Route => !!r,
-    );
+    const routes = [
+      ...(await this.geminiRoutes()),
+      ...(o ? [this.ollamaRoute(o)] : []),
+    ];
     if (!routes.length) throw unavailable();
     const isDown = (r: Route) => (this.down[r.via] ?? 0) > Date.now();
-    return isDown(routes[0]) && routes[1] && !isDown(routes[1])
-      ? [routes[1], routes[0]]
-      : routes;
+    return [...routes.filter((r) => !isDown(r)), ...routes.filter(isDown)];
   }
 
   // A model failed before answering: false when it isn't a reason to switch.
@@ -247,15 +259,24 @@ export class AiRouterService {
     this.logger.warn(`${NAME[via]} gagal: ${why}`);
   }
 
-  private async geminiRoute(): Promise<Route | null> {
+  // The model from Admin and its spare; none without a key.
+  private async geminiRoutes(): Promise<Route[]> {
     const active = await this.settings.active();
-    if (!active) return null;
+    if (!active) return [];
     if (this.gemini?.apiKey !== active.apiKey)
       this.gemini = {
         apiKey: active.apiKey,
         client: createGemini(active.apiKey),
       };
-    return { via: 'gemini', client: this.gemini.client, model: active.model };
+    const { client } = this.gemini;
+    return [
+      { via: 'gemini', client, model: active.model },
+      {
+        via: 'spare',
+        client,
+        model: SPARE_MODELS.find((m) => m !== active.model)!,
+      },
+    ];
   }
 
   private ollamaRoute(o: OllamaSettings): Route {
