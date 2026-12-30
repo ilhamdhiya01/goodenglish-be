@@ -10,6 +10,8 @@ Tanda yang dipakai: **BREAKING** (FE harus ikut berubah), `[endpoint]`, `[databa
 
 ### Ditambahkan
 
+- `[endpoint]` `POST /landing/events` (tanpa masuk) menambah satu ke hitungan harian landing page, dan `GET /admin/landing` memberi jumlah 7 hari terakhir dan 7 hari sebelumnya, bersama jumlah coba gratis yang dimulai.
+- `[database]` Tabel `landing_counts`: jumlah per hari dan jenis peristiwa, tanpa data pribadi.
 - Dokumentasi `CHANGELOG.md` dan `STATUS.md`, beserta aturan pembaruannya di `CLAUDE.md`. Keduanya dikecualikan dari aturan `*.md` di `.gitignore`.
 - `[endpoint]` `POST /simulasi/ielts/writing` dan `POST /simulasi/ielts/speaking`: penilaian AI per kriteria untuk Simulasi IELTS. Satu panggilan memakai satu jatah Tanya AI.
 - `[endpoint]` `POST /simulasi/ibt/writing` dan `POST /simulasi/ibt/speaking`: penilaian AI 0–5 per tugas untuk Simulasi TOEFL iBT, dengan jatah yang sama.
