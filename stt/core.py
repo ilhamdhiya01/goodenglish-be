@@ -9,6 +9,7 @@ ungrammatical speech so Whisper doesn't tidy the sentence up.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from dataclasses import dataclass
@@ -107,6 +108,24 @@ def pick_language(top: str, top_prob: float, probs: dict) -> str:
     easily taken for some other language."""
     foreign = top in LIKE_INDONESIAN and sounds_not_english(top, top_prob, probs)
     return "id" if foreign else "en"
+
+
+# "Ucapkan": which of two words was said (ship or sheep). Writing it down
+# freely isn't enough: "ship" comes back as a rude word and "three" as "3".
+# So both words are scored on the same audio, and which one the learner was
+# asked for is never sent. Measured on 164 dictionary recordings of single
+# words by real people (Dec 2026, docs/ucapkan/RENCANA.md in goodenglish-fe).
+# shortcut: not measured on single words by Indonesian speakers yet.
+CLEAR_GAP = 1.0  # the two scores closer than this: can't tell
+WORD_MIN = -8.5  # both scores lower than this: some other word
+
+
+def heard_word(scores: dict[str, float]) -> str:
+    """The word that fits best, or "" when it can't be told."""
+    best, other = sorted(scores, key=scores.get, reverse=True)
+    if scores[best] < WORD_MIN or scores[best] - scores[other] < CLEAR_GAP:
+        return ""
+    return best
 
 
 # A hint is the phrase the learner is expected to say (Kosakata's "Tandai
@@ -275,6 +294,29 @@ class Transcriber:
         if hint and language == "en":
             self.assert_english(audio)
         return join_segments(self.write(audio, language, hint), language, self.s)
+
+    def compare(self, audio, words: list[str]) -> str | None:
+        """Which of two English words was said; "" when unclear, None when
+        there is no speech."""
+        from faster_whisper.audio import pad_or_trim
+        from faster_whisper.tokenizer import Tokenizer
+        from faster_whisper.vad import get_speech_timestamps
+
+        parts = get_speech_timestamps(audio)
+        if not parts:
+            return None
+        # The longest piece: clicks and breaths around the word are short.
+        part = max(parts, key=lambda p: p["end"] - p["start"])
+        features = self.model.feature_extractor(audio[part["start"] : part["end"]])
+        encoded = self.model.encode(pad_or_trim(features))
+        tok = Tokenizer(self.model.hf_tokenizer, True, task="transcribe", language="en")
+        start = [*tok.sot_sequence, tok.no_timestamps]
+        scores = {}
+        for word in words:
+            tokens = tok.encode(f" {word.capitalize()}.")
+            found = self.model.model.align(encoded, start, [tokens], [features.shape[-1]])
+            scores[word] = sum(math.log(max(p, 1e-12)) for p in found[0].text_token_probs)
+        return heard_word(scores)
 
     def write(self, audio, language: str, hint: str = "") -> list[Segment]:
         segments, _info = self.model.transcribe(

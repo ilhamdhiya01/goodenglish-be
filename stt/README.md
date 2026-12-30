@@ -75,6 +75,13 @@ The VPS has no git checkout, only the copied `docker-compose.yml`:
 | 422 | `bad_language` | not `en` / `id` |
 | 503 | `busy` / `not_ready` | queue full / model still loading |
 
+`POST /api/compare` (multipart/form-data): `audio` as above and `words`, two
+plain words as `ship|sheep`. 200 `{"word": "ship"}`, or `{"word": ""}` when it
+could be either word or is some other word. Same errors, plus 422 `bad_words`.
+Used by "Ucapkan" in Pelafalan. It scores both words on the audio instead of
+writing down what it hears; ±1.3 s on two CPUs. The caller doesn't say which
+word was asked for.
+
 `GET /health` → `{"ok": true, "model": "small"}`.
 
 ## Settings (env)

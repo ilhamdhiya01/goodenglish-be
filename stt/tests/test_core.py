@@ -6,6 +6,7 @@ from core import (
     EncodeOnce,
     Settings,
     Transcriber,
+    heard_word,
     is_hallucination,
     join_segments,
     keep_segment,
@@ -116,3 +117,12 @@ def test_auto_writes_indonesian_however_unsure_the_english_was():
     en = [Seg(" This is my favorite food.", avg_logprob=-1.01)]
     assert auto("id", en=en, id=[Seg(" Makanan favorit aku.", avg_logprob=-0.1)]) == "Makanan favorit aku."
     assert auto("id", en=en, id=[Seg(" Terima kasih.", avg_logprob=-1.16)]) == ""
+
+
+def test_heard_word_takes_the_clear_winner_only():
+    assert heard_word({"ship": -0.4, "sheep": -5.0}) == "ship"
+    assert heard_word({"ship": -5.0, "sheep": -0.4}) == "sheep"
+    # Too close to call.
+    assert heard_word({"ship": -1.2, "sheep": -1.9}) == ""
+    # Some other word: both fit badly, however far apart they are.
+    assert heard_word({"ship": -9.0, "sheep": -14.0}) == ""

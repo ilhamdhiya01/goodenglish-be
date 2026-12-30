@@ -25,6 +25,10 @@ class FakeTranscriber:
             raise NotEnglish("id")
         return self.text
 
+    def compare(self, samples, words):
+        self.calls.append(words)
+        return self.text
+
 
 def client(t, **settings):
     return TestClient(create_app(t, Settings(**settings)))
@@ -129,3 +133,36 @@ def test_indonesian_speech_for_an_english_phrase_is_422_not_english():
         )
     assert r.status_code == 422
     assert r.json()["detail"] == {"code": "not_english", "message": NOT_ENGLISH_MESSAGE}
+
+
+def compare(c, words="sheep|ship"):
+    return c.post(
+        "/api/compare",
+        files={"audio": ("a.webm", b"x" * 100, "audio/webm")},
+        data={"words": words},
+    )
+
+
+def test_compare_tells_which_of_two_words_was_said():
+    t = FakeTranscriber(text="ship")
+    with client(t) as c:
+        r = compare(c)
+    assert r.status_code == 200 and r.json() == {"word": "ship"}
+    assert t.calls == [["sheep", "ship"]]
+
+
+def test_compare_keeps_unclear_apart_from_silence():
+    with client(FakeTranscriber(text="")) as c:
+        r = compare(c)
+    assert r.status_code == 200 and r.json() == {"word": ""}
+    with client(FakeTranscriber(text=None)) as c:
+        r = compare(c)
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "no_speech"
+
+
+def test_compare_wants_two_different_plain_words():
+    t = FakeTranscriber(text="ship")
+    with client(t) as c:
+        for words in ("ship", "ship|ship", "ship|sheep|shop", "ship|<b>", "ship|"):
+            assert compare(c, words).json()["detail"]["code"] == "bad_words"
+    assert t.calls == []
