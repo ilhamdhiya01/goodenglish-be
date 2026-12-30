@@ -4,6 +4,7 @@ import { AdminModule } from './modules/admin/admin.module';
 import { AiModule } from './modules/ai/ai.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
+import { LandingModule } from './modules/landing/landing.module';
 import { LaporanModule } from './modules/laporan/laporan.module';
 import { ListeningModule } from './modules/listening/listening.module';
 import { NgobrolModule } from './modules/ngobrol/ngobrol.module';
@@ -29,6 +30,7 @@ import { VitalsModule } from './modules/vitals/vitals.module';
     ListeningModule,
     ReadingModule,
     RencanaModule,
+    LandingModule,
     LaporanModule,
     NgobrolModule,
     PengingatModule,

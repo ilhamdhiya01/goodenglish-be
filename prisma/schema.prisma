@@ -573,3 +573,17 @@ model WebVital {
   @@index([createdAt])
   @@map("web_vitals")
 }
+
+// What visitors do on the public landing page: one total per WIB day, never a
+// row per visit, so nothing here can be tied to a person (LandingService).
+model LandingCount {
+  day   DateTime @db.Date
+  // LANDING_EVENTS in landing.dto.ts.
+  event String   @db.VarChar(16)
+  // Opened inside an app (Instagram, TikTok…), where Google refuses sign-in.
+  inApp Boolean
+  count Int      @default(1)
+
+  @@id([day, event, inApp])
+  @@map("landing_counts")
+}
