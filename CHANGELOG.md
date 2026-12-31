@@ -10,6 +10,8 @@ Tanda yang dipakai: **BREAKING** (FE harus ikut berubah), `[endpoint]`, `[databa
 
 ### Ditambahkan
 
+- `[endpoint]` Kirim pesan: `GET /admin/kabar` (daftar penerima dan riwayat), `POST /admin/kabar` (kirim), `DELETE /admin/kabar/:id` (hapus balonnya), semuanya khusus admin. Untuk pelajar: `GET /me/kabar` dan `PUT /me/kabar/:id` (dilihat atau ditutup).
+- `[database]` Tabel `kabar` dan `kabar_penerima`.
 - `[endpoint]` `POST /stt/compare` (admin saja): kata mana dari dua kata yang terdengar di satu rekaman (`heard`, kosong kalau belum jelas). Rekamannya tidak disimpan. Mesin `stt` punya `POST /api/compare`, jadi image-nya harus ikut dirilis.
 - `[endpoint]` `POST /landing/events` (tanpa masuk) menambah satu ke hitungan harian landing page, dan `GET /admin/landing` memberi jumlah 7 hari terakhir dan 7 hari sebelumnya, bersama jumlah coba gratis yang dimulai.
 - `[database]` Tabel `landing_counts`: jumlah per hari dan jenis peristiwa, tanpa data pribadi.
