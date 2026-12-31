@@ -46,6 +46,10 @@ Tanda yang dipakai: **BREAKING** (FE harus ikut berubah), `[endpoint]`, `[databa
 - Ngobrol Live: AI tidak lagi menjawab dalam bahasa Spanyol atau bahasa lain saat salah dengar. `[endpoint]` Izin `words` bisa dipakai untuk satu sambungan per giliran, dan `/ngobrol/sessions/:id/transcribe` memberi `sure` (teksnya ditulis Gemini, bukan Whisper).
 - Penilaian AI di Simulasi IELTS dan TOEFL iBT membutuhkan menu AI. Token tanpa menu itu ditolak, termasuk token lama.
 
+### Diperbaiki
+
+- Masuk dengan Google atau "Coba gratis" di HP Android tidak lagi menampilkan "Gagal masuk dengan Google" padahal berhasil. HP kadang membuka alamat balik dari Google dua kali; panggilan kedua sekarang berakhir di tempat yang sama dengan yang pertama.
+
 ## 2026-12-23
 
 ### Ditambahkan

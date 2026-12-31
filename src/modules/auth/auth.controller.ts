@@ -32,6 +32,9 @@ const COOKIE_NAME = 'session';
 // checks the database.
 const AKSES_COOKIE = 'akses';
 const STATE_COOKIE = 'g_state';
+// Where the last sign-in with Google ended: Android opens the callback a
+// second time when it moves from the browser to the installed app.
+const DONE_COOKIE = 'g_done';
 const STATE_MS = 10 * 60 * 1000;
 const DAY_MS = 86_400_000;
 // Service errors the FE can name in a pop-up; anything else is google_failed.
@@ -53,6 +56,11 @@ interface GoogleState {
   trial: boolean;
   tokenId?: string;
   cb: string;
+}
+
+interface GoogleDone {
+  state: string;
+  url: string;
 }
 
 @Controller('auth')
@@ -203,19 +211,32 @@ export class AuthController {
     try {
       saved = this.jwtService.verify<GoogleState>(raw ?? '');
     } catch {
-      return this.toFe(res, '/access', 'google_failed');
+      const url = this.doneUrl(req, state);
+      return url
+        ? res.redirect(url)
+        : this.toFe(res, '/access', 'google_failed');
     }
     const back = saved.link ? '/plan' : '/access';
+    const finish = (path: string, google: string, cb?: string) => {
+      const url = this.feUrl(path, google, cb);
+      const done: GoogleDone = { state: saved.state, url };
+      res.cookie(
+        DONE_COOKIE,
+        this.jwtService.sign(done, { expiresIn: STATE_MS / 1000 }),
+        this.cookieOptions(STATE_MS),
+      );
+      res.redirect(url);
+    };
     // "Coba gratis" starts on the landing page: back to that spot.
     if (error === 'access_denied')
-      return this.toFe(res, saved.trial ? '/#coba' : back, 'google_cancelled');
+      return finish(saved.trial ? '/#coba' : back, 'google_cancelled');
     if (!code || !state || state !== saved.state)
       return this.toFe(res, back, 'google_failed');
     try {
       const id = await this.google.identity(code, saved.nonce);
       if (saved.link) {
         await this.authService.googleLink(saved.tokenId!, id);
-        return this.toFe(res, '/plan', 'linked');
+        return finish('/plan', 'linked');
       }
       const device = req.get('user-agent') ?? 'unknown device';
       const current = req.cookies?.[COOKIE_NAME] as string | undefined;
@@ -227,11 +248,11 @@ export class AuthController {
           };
       res.cookie(COOKIE_NAME, jwt, this.cookieOptions(maxAgeMs));
       this.setAkses(res, session);
-      this.toFe(res, '/access', 'ok', isNew ? '/coba/mulai' : saved.cb);
+      finish('/access', 'ok', isNew ? '/coba/mulai' : saved.cb);
     } catch (e) {
       const msg = e instanceof HttpException ? this.codeOf(e) : '';
       if (!GOOGLE_CODES.has(msg)) this.logger.warn(`google: ${String(e)}`);
-      this.toFe(res, back, GOOGLE_CODES.has(msg) ? msg : 'google_failed');
+      finish(back, GOOGLE_CODES.has(msg) ? msg : 'google_failed');
     }
   }
 
@@ -256,12 +277,28 @@ export class AuthController {
     res.redirect(this.google.authUrl(state, nonce));
   }
 
+  /** The same callback address again: where it ended the first time. */
+  private doneUrl(req: Request, state?: string): string | null {
+    try {
+      const done = this.jwtService.verify<GoogleDone>(
+        (req.cookies?.[DONE_COOKIE] as string | undefined) ?? '',
+      );
+      return state && done.state === state ? done.url : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private toFe(res: Response, path: string, google: string) {
+    res.redirect(this.feUrl(path, google));
+  }
+
   // Only FE_URL + a fixed path; the FE checks callbackUrl with safeCallback.
-  private toFe(res: Response, path: string, google: string, cb?: string) {
+  private feUrl(path: string, google: string, cb?: string): string {
     const url = new URL(path, this.configService.getOrThrow<string>('feUrl'));
     url.searchParams.set('google', google);
     if (cb) url.searchParams.set('callbackUrl', cb);
-    res.redirect(url.toString());
+    return url.toString();
   }
 
   private codeOf(e: HttpException): string {

@@ -1,6 +1,6 @@
 # Status goodenglish-be
 
-**Terakhir diperbarui:** 2026-12-30 · branch `main`
+**Terakhir diperbarui:** 2026-12-31 · branch `main`
 
 ## Ringkasan
 
@@ -8,6 +8,7 @@ Backend NestJS + PostgreSQL untuk goodenglish.my.id, dengan service `stt` dan `t
 
 ## Selesai (terbaru)
 
+- Alamat balik dari Google yang dibuka dua kali tidak lagi dianggap gagal (31 Des, branch `fix/google-dua-kali`): hasil masuknya diingat 10 menit di cookie `g_done`. Terjadi 2 kali dari 32 login di log produksi, keduanya "Coba gratis" di Android. Belum dicoba lagi di HP asli. File: `src/modules/auth/auth.controller.ts`.
 - Cookie `akses` untuk `proxy.ts` FE (27 Des, branch `fix/akses-lewat-proxy`). File: `src/modules/auth/auth.controller.ts`.
 - Pengingat belajar lewat push, dari sisi kode (23 Des).
 - Kata bersama dari Bacaan dan penjelasan kata oleh AI (20 Des).

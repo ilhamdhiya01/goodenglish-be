@@ -119,6 +119,80 @@ describe('AuthController "Coba gratis"', () => {
   });
 });
 
+// Android opens the address Google returned to a second time when it moves
+// from the browser to the installed app.
+describe('AuthController callback opened twice', () => {
+  const twice = async (
+    saved: object,
+    auth: object,
+    query: { code?: string; error?: string; again?: string },
+  ) => {
+    const { again = 'st', code, error } = query;
+    const cookies: Record<string, string> = {
+      g_state: JSON.stringify({ state: 'st', nonce: 'n', ...saved }),
+    };
+    const urls: string[] = [];
+    const res = {
+      cookie: (name: string, value: string) => (cookies[name] = value),
+      clearCookie: (name: string) => delete cookies[name],
+      redirect: (url: string) => urls.push(url),
+    };
+    const controller = new AuthController(
+      { sessionDays: 30, ...auth } as never,
+      {
+        getOrThrow: (k: string) =>
+          k === 'feUrl' ? 'https://app.example.com' : true,
+      } as never,
+      { identity: jest.fn().mockResolvedValue({ sub: 'g-9' }) } as never,
+      {
+        verify: (jwt: string) => JSON.parse(jwt) as object,
+        sign: (o: object) => JSON.stringify(o),
+      } as never,
+    );
+    const req = { cookies, get: () => 'Chrome' } as never;
+    await controller.googleCallback(code, 'st', error, req, res as never);
+    await controller.googleCallback(code, again, error, req, res as never);
+    return urls.map((u) => u.replace('https://app.example.com', ''));
+  };
+  const ok = { jwt: 'j', maxAgeMs: 1, session: SESSION, isNew: true };
+
+  it('goes to the same place, without signing in again', async () => {
+    const googleTrial = jest.fn().mockResolvedValue(ok);
+    const [first, second] = await twice(
+      TRIAL,
+      { googleTrial },
+      { code: 'code' },
+    );
+    expect(first).toBe('/access?google=ok&callbackUrl=%2Fcoba%2Fmulai');
+    expect(second).toBe(first);
+    expect(googleTrial).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the same reason when it was refused or closed', async () => {
+    const googleTrial = jest
+      .fn()
+      .mockRejectedValue(new ConflictException({ message: 'device_limit' }));
+    expect(await twice(TRIAL, { googleTrial }, { code: 'code' })).toEqual([
+      '/access?google=device_limit',
+      '/access?google=device_limit',
+    ]);
+    expect(await twice(TRIAL, {}, { error: 'access_denied' })).toEqual([
+      '/?google=google_cancelled#coba',
+      '/?google=google_cancelled#coba',
+    ]);
+  });
+
+  it('refuses an address of another sign-in', async () => {
+    const googleTrial = jest.fn().mockResolvedValue(ok);
+    const [, second] = await twice(
+      TRIAL,
+      { googleTrial },
+      { code: 'code', again: 'other' },
+    );
+    expect(second).toBe('/access?google=google_failed');
+  });
+});
+
 describe('AuthController akses cookie', () => {
   it('follows what the token may open now, on every /auth/me', () => {
     const paid = {
