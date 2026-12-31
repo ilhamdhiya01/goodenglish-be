@@ -5,5 +5,6 @@ import { PengingatService } from './pengingat.service';
 @Module({
   controllers: [PengingatController],
   providers: [PengingatService],
+  exports: [PengingatService],
 })
 export class PengingatModule {}

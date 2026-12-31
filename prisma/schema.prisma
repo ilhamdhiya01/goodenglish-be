@@ -141,6 +141,7 @@ model AccessToken {
   roleplaySessions RoleplaySession[]
   ngobrolSessions  NgobrolSession[]
   activityReports  ActivityReport[]
+  kabar            KabarPenerima[]
 
   @@map("access_tokens")
 }
@@ -586,4 +587,40 @@ model LandingCount {
 
   @@id([day, event, inApp])
   @@map("landing_counts")
+}
+
+// "Kirim pesan": a message an admin wrote for learners. Shown as a phone
+// notification to devices that allow it, and as Gegi's bubble on Rencana.
+model Kabar {
+  id         String          @id @default(cuid())
+  title      String          @db.VarChar(50)
+  body       String          @db.VarChar(150)
+  // KABAR_TARGETS in kabar.dto.ts: the page it opens.
+  target     String          @db.VarChar(16)
+  // Name of the one person it was for; null = all learners.
+  toLabel    String?         @db.VarChar(100)
+  pushSent   Int             @default(0)
+  pushFailed Int             @default(0)
+  // "Hapus balon": hidden from learners, kept in the admin's history.
+  removedAt  DateTime?
+  createdAt  DateTime        @default(now())
+  penerima   KabarPenerima[]
+
+  @@index([createdAt])
+  @@map("kabar")
+}
+
+// Who a message is for, fixed when it is sent.
+model KabarPenerima {
+  kabarId       String
+  kabar         Kabar       @relation(fields: [kabarId], references: [id], onDelete: Cascade)
+  accessTokenId String
+  accessToken   AccessToken @relation(fields: [accessTokenId], references: [id], onDelete: Cascade)
+  // First time the bubble was on screen.
+  seenAt        DateTime?
+  closedAt      DateTime?
+
+  @@id([kabarId, accessTokenId])
+  @@index([accessTokenId])
+  @@map("kabar_penerima")
 }

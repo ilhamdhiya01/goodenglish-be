@@ -110,7 +110,13 @@ export class PengingatService
     }
   }
 
-  private async push(sub: PushSubscription, pesan: Pesan): Promise<void> {
+  /** Sends one notification; false = it did not get through. */
+  async push(
+    sub: PushSubscription,
+    pesan: Pesan & { tag?: string; url?: string },
+    // A phone that is off for longer than this misses today's.
+    TTL = 3 * 60 * 60,
+  ): Promise<boolean> {
     try {
       await sendNotification(
         {
@@ -127,13 +133,13 @@ export class PengingatService
             publicKey: this.config.getOrThrow<string>('push.publicKey'),
             privateKey: this.config.getOrThrow<string>('push.privateKey'),
           },
-          // A phone that is off for longer than this misses today's.
-          TTL: 3 * 60 * 60,
+          TTL,
           // Otherwise Android holds it until the phone is next picked up.
           urgency: 'high',
           timeout: 10_000,
         },
       );
+      return true;
     } catch (e) {
       const status = e instanceof WebPushError ? e.statusCode : 0;
       // The browser dropped it (permission taken back, app removed).
@@ -142,9 +148,10 @@ export class PengingatService
         await this.prisma.pushSubscription.deleteMany({
           where: { id: sub.id },
         });
-        return;
+        return false;
       }
       this.logger.warn(`push failed (${status}): ${String(e)}`);
+      return false;
     }
   }
 
